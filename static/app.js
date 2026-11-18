@@ -1,6 +1,7 @@
 const FALLBACK = {
-  partnerLine: '这一年，你和伙伴们并肩同行。',
-  partnerCaption: '这一年，你和伙伴们并肩同行。',
+  partnerLine: '这一学期，你和伙伴们并肩同行。',
+  partnerCaption: '这一学期，你和伙伴们并肩同行。',
+  reportTerm: '',
   message: '（暂无寄语）',
   keyword: '待揭晓',
   keywordReason: '',
@@ -34,12 +35,12 @@ const LAYOUT_WIDTH = 390;
 const LAYOUT_HEIGHT = 844;
 const PLACEHOLDER_KEYS = [
   'name', 'department', 'joinDays', 'volunteerHours', 'activityCount', 'partner', 'message',
-  'reportYear', 'activities', 'activity1Name', 'activity1Date', 'activity1Work',
+  'reportYear', 'reportTerm', 'activities', 'activity1Name', 'activity1Date', 'activity1Work',
   'activity2Name', 'activity2Date', 'activity2Work', 'partnerCount', 'partnerLine', 'partnerCaption',
-  'keyword', 'keywordReason',
+  'keyword', 'keywordReason', 'storyKicker', 'storyTitle', 'storyDate', 'storyBody', 'storyFooter',
 ];
 const NUMERIC_PLACEHOLDERS = new Set(['joinDays', 'volunteerHours', 'activityCount', 'partnerCount']);
-const PAGE_TYPES = new Set(['cover', 'stat', 'activities', 'memory', 'partners', 'keyword', 'message']);
+const PAGE_TYPES = new Set(['cover', 'stat', 'activities', 'memory', 'partners', 'keyword', 'message', 'story']);
 
 let swiper = null;
 let reportData = null;
@@ -289,10 +290,10 @@ function pageTemplate(page) {
 
   if (type === 'cover') {
     return `
-      <p class="line" data-animate="fadeIn"><span data-field="reportYear"></span> 年度回顾</p>
+      <p class="line" data-animate="fadeIn"><span data-field="reportTerm"></span> · 校学生会回顾</p>
       <h2 class="huge" data-animate="fadeInUp" data-delay="150ms"><span data-field="name"></span></h2>
       <p class="sub" data-animate="fadeInUp" data-delay="250ms"><span data-field="department"></span></p>
-      <p class="sub" data-animate="fadeInUp" data-delay="350ms">这一年，你的每一份付出，都值得被记录。</p>
+      <p class="sub" data-animate="fadeInUp" data-delay="350ms">这一学期，你的每一份付出，都值得被记录。</p>
       <p class="swipe-hint">上滑继续</p>
     `;
   }
@@ -300,36 +301,39 @@ function pageTemplate(page) {
   if (type === 'stat') {
     if (config.field === 'activityCount') {
       return `
-        <p class="line" data-animate="fadeIn">这一年，你参与了</p>
+        <p class="line" data-animate="fadeIn">这一学期，你参与了</p>
         <p class="number" data-animate="zoomIn" data-delay="150ms"><span data-count="activityCount">0</span><small>次</small></p>
         <p class="sub" data-animate="fadeInUp" data-delay="400ms">活动，每一次都在场</p>
       `;
     }
     return `
-      <p class="line" data-animate="fadeIn">这一年，你累计贡献了</p>
+      <p class="line" data-animate="fadeIn">这一学期，你的志愿时长累计已达</p>
       <p class="number" data-animate="zoomIn" data-delay="150ms"><span data-count="volunteerHours">0</span><small>小时</small></p>
-      <p class="sub" data-animate="fadeInUp" data-delay="400ms">的志愿服务</p>
+      <p class="sub activity-caption" data-animate="fadeInUp" data-delay="400ms">这些时间，成为了你与校园之间，一份具体而真切的连接。</p>
     `;
   }
 
   if (type === 'activities') {
     return `
       <p class="line" data-animate="fadeIn">活动足迹</p>
-      <p class="line" data-animate="fadeIn" data-delay="100ms">这一年，你参与了</p>
-      <p class="number" data-animate="zoomIn" data-delay="150ms"><span data-count="activityCount">0</span><small>次活动</small></p>
-      <div class="activity-list" data-animate="fadeInUp" data-delay="350ms"></div>
-      <p class="sub" data-animate="fadeInUp" data-delay="450ms">每一次都在场</p>
+      <p class="line" data-animate="fadeIn" data-delay="100ms">这一学期，你参与了</p>
+      <div class="activity-list" data-animate="fadeInUp" data-delay="250ms"></div>
+      <p class="sub activity-caption" data-animate="fadeInUp" data-delay="450ms">这些名字，串起了你这一学期的足迹。</p>
     `;
   }
 
   if (type === 'memory') {
     const index = config.index === 2 ? 2 : 1;
+    const prefix = index === 1 ? '这一次，你负责：' : '这一次，你承担了：';
+    const closing = index === 1
+      ? '照片留下了那个瞬间，这几行文字，记下你为它做过的事。'
+      : '换一个现场，再看看当时的自己。那一天的你，有没有留下什么新的收获？';
     return `
       <p class="line" data-animate="fadeIn">活动回忆</p>
       <h2 class="huge" data-animate="fadeInUp" data-delay="120ms"><span data-field="activity${index}Name"></span></h2>
       <p class="sub" data-animate="fadeInUp" data-delay="200ms"><span data-field="activity${index}Date"></span></p>
-      <p class="message work" data-animate="fadeInUp" data-delay="300ms" data-field="activity${index}Work"></p>
-      <p class="sub" data-animate="fadeInUp" data-delay="450ms">${index === 1 ? '定格一次投入' : '再看一个瞬间'}</p>
+      <p class="message work" data-animate="fadeInUp" data-delay="300ms">${prefix}<span data-field="activity${index}Work"></span></p>
+      <p class="sub activity-caption" data-animate="fadeInUp" data-delay="450ms">${closing}</p>
     `;
   }
 
@@ -337,23 +341,77 @@ function pageTemplate(page) {
     return `
       <p class="line" data-animate="fadeIn">同行伙伴</p>
       <p class="number" data-animate="zoomIn" data-delay="150ms"><span data-count="partnerCount">0</span><small>位</small></p>
-      <p class="sub" data-animate="fadeInUp" data-delay="400ms" data-field="partnerCaption"></p>
+      <p class="sub activity-caption" data-animate="fadeInUp" data-delay="400ms" data-field="partnerCaption"></p>
     `;
   }
 
   if (type === 'keyword') {
     return `
-      <p class="line" data-animate="fadeIn">你的年度关键词是</p>
+      <p class="line" data-animate="fadeIn">你的学期关键词是</p>
       <h2 class="huge" data-animate="zoomIn" data-delay="150ms"><span data-field="keyword"></span></h2>
       <p class="sub" data-animate="fadeInUp" data-delay="400ms" data-field="keywordReason"></p>
+      <p class="sub activity-caption" data-animate="fadeInUp" data-delay="500ms">这是我们记得的、关于你的一个片段。还有更多面的你，值得在今后的相处中继续了解。</p>
     `;
   }
 
   return `
-    <p class="line" data-animate="fadeIn">部长想对你说</p>
+    <p class="line" data-animate="fadeIn">一起走过这一学期，有些话，想认真说给你听。</p>
     <p class="message" data-animate="fadeInUp" data-delay="200ms" data-field="message"></p>
-    <p class="sub" data-animate="fadeInUp" data-delay="500ms">感谢这一年的同行，期待下一程的你</p>
   `;
+}
+
+function substituteStoryText(text, data) {
+  return String(text || '').replace(/\{\{\s*(reportTerm|reportYear)\s*\}\}/g, (_, key) => (
+    data && data[key] !== undefined && data[key] !== null ? String(data[key]) : ''
+  ));
+}
+
+function storyFields(page, data) {
+  const config = page && page.config ? page.config : {};
+  const title = substituteStoryText(config.title, data) || String((page && page.title) || '').split('｜').pop();
+  const paragraphs = Array.isArray(config.paragraphs) ? config.paragraphs : [];
+  return {
+    storyKicker: substituteStoryText(config.kicker, data),
+    storyTitle: title,
+    storyDate: substituteStoryText(config.date, data),
+    storyBody: paragraphs.map(item => substituteStoryText(item, data)).join('\n\n'),
+    storyFooter: substituteStoryText(config.footer, data),
+  };
+}
+
+function buildStoryPage(inner, page, data) {
+  const story = storyFields(page, data);
+  const nodes = [
+    ['p', 'line story-kicker', story.storyKicker],
+    ['p', 'sub story-date', story.storyDate],
+    ['h2', 'huge story-title', story.storyTitle],
+    ['div', 'story-body', ''],
+    ['p', 'sub story-footer', story.storyFooter],
+  ];
+  let delay = 0;
+  for (const [tag, className, text] of nodes) {
+    if (!text && className !== 'story-body') continue;
+    const node = document.createElement(tag);
+    node.className = className;
+    node.dataset.animate = 'fadeInUp';
+    node.dataset.delay = `${Math.min(delay, 500)}ms`;
+    if (className === 'story-body') {
+      const paragraphs = (page.config && Array.isArray(page.config.paragraphs)) ? page.config.paragraphs : [];
+      for (const paragraph of paragraphs) {
+        const p = document.createElement('p');
+        p.className = 'story-p';
+        p.textContent = substituteStoryText(paragraph, data);
+        p.dataset.animate = 'fadeInUp';
+        p.dataset.delay = `${Math.min(delay, 500)}ms`;
+        node.append(p);
+        delay += 80;
+      }
+    } else {
+      node.textContent = text;
+    }
+    inner.append(node);
+    delay += 80;
+  }
 }
 
 function fillActivityList(inner, activities) {
@@ -383,7 +441,8 @@ function buildSlides(pages, data) {
     section.dataset.pageType = type;
     const inner = document.createElement('div');
     inner.className = 'page-inner';
-    inner.innerHTML = pageTemplate({ ...page, type });
+    if (type === 'story') buildStoryPage(inner, page, data);
+    else inner.innerHTML = pageTemplate({ ...page, type });
     section.append(inner);
     wrapper.append(section);
     if (type === 'activities') fillActivityList(inner, data.activities);
@@ -556,8 +615,9 @@ function extraPhotoFor(pageKey, slot) {
   return photos[Math.max(0, (slot || 1) - 1)] || null;
 }
 
-function renderLayoutElement(element, theme, pageKey) {
+function renderLayoutElement(element, theme, pageKey, data, isStory = false) {
   if (element.type === 'extra') {
+    if (isStory) return null;
     const photo = extraPhotoFor(pageKey, element.slot);
     return photo ? layoutImageNode(element, photo.url) : null;
   }
@@ -586,8 +646,8 @@ function renderLayoutElement(element, theme, pageKey) {
   if (activityOnly) {
     // 活动记录保持默认版式的胶囊样式，而不是拼成一整行文字
     node.classList.add('layout-activity-list');
-    const names = reportData && Array.isArray(reportData.activities)
-      ? reportData.activities.filter(Boolean)
+    const names = data && Array.isArray(data.activities)
+      ? data.activities.filter(Boolean)
       : [];
     if (names.length === 0) {
       node.textContent = '（活动记录待补充）';
@@ -606,7 +666,7 @@ function renderLayoutElement(element, theme, pageKey) {
     if (String(element.color || '').toLowerCase() === '#f4f7ff') value.className = 'layout-number-value';
     node.append(value);
   } else {
-    node.textContent = substituteLayoutText(element.text, reportData);
+    node.textContent = substituteLayoutText(element.text, data);
   }
 
   if (element.unit && !activityOnly) {
@@ -642,26 +702,35 @@ function renderLayout(theme) {
   document.querySelectorAll('.page[data-bg]').forEach((page) => {
     page.querySelectorAll('.layout-canvas, .page-extra-gallery').forEach(node => node.remove());
     const pageKey = page.dataset.bg;
-    const photos = (reportData && reportData.extras && reportData.extras[pageKey]) || [];
+    const isStory = page.dataset.pageType === 'story';
+    const pageInfo = reportData && Array.isArray(reportData.pages)
+      ? reportData.pages.find(item => item.key === pageKey)
+      : null;
+    const data = isStory
+      ? { ...(reportData || {}), ...storyFields(pageInfo || { title: '', config: {} }, reportData) }
+      : reportData;
+    const photos = isStory ? [] : ((reportData && reportData.extras && reportData.extras[pageKey]) || []);
     const spec = layout[pageKey];
     if (!spec || !Array.isArray(spec.elements) || spec.elements.length === 0) {
       page.classList.remove('layout-active');
-      renderExtraGallery(page, photos);
+      if (!isStory) renderExtraGallery(page, photos);
       return;
     }
     page.classList.add('layout-active');
     const canvas = document.createElement('div');
     canvas.className = 'layout-canvas';
     spec.elements.forEach((element, index) => {
-      const node = renderLayoutElement(element, theme, pageKey);
+      const node = renderLayoutElement(element, theme, pageKey, data, isStory);
       if (!node) return;
       node.dataset.delay = `${Math.min(index * 80, 640)}ms`;
       canvas.append(node);
     });
     page.append(canvas);
 
-    const usedSlots = new Set(spec.elements.filter(element => element.type === 'extra').map(element => element.slot));
-    renderExtraGallery(page, photos.filter((_, index) => !usedSlots.has(index + 1)));
+    if (!isStory) {
+      const usedSlots = new Set(spec.elements.filter(element => element.type === 'extra').map(element => element.slot));
+      renderExtraGallery(page, photos.filter((_, index) => !usedSlots.has(index + 1)));
+    }
   });
 }
 

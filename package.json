@@ -2,7 +2,7 @@
   "name": "annual-growth-report",
   "version": "0.1.0",
   "private": true,
-  "description": "成员年度成长报告：姓名 + 学号登录，手机端上下翻页查看个人报告",
+  "description": "学生会骨干学期回顾：姓名 + 学号登录，手机端上下翻页查看 16 页学期回顾",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

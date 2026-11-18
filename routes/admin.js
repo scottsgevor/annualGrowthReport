@@ -7,6 +7,7 @@ const records = require('../lib/student-records');
 const media = require('../lib/media');
 const themes = require('../lib/themes');
 const pages = require('../lib/pages');
+const pageRename = require('../lib/page-rename');
 const loginCopy = require('../lib/login-copy');
 const report = require('../lib/report');
 const archives = require('../lib/archives');
@@ -40,7 +41,7 @@ const FIELD_TO_HEADER = {
   activity2Date: '活动二日期',
   activity2Work: '活动二工作',
   partnerCount: '伙伴人数',
-  keyword: '年度关键词',
+  keyword: '学期关键词',
   keywordReason: '关键词依据',
   message: '部长寄语',
   bgDir: '背景图目录',
@@ -190,11 +191,19 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     } catch {
       // 只读挂载时创建失败，由下面的 writable 统一报出来
     }
+    const enabledPages = pages.enabledPages(db);
     res.json({
       headers: records.HEADERS,
-      pageKeys: pages.enabledPages(db).map(page => page.key),
+      pageKeys: enabledPages.map(page => page.key),
+      memberPageKeys: enabledPages.filter(page => page.type !== 'story').map(page => page.key),
+      storyPageKeys: enabledPages.filter(page => page.type === 'story').map(page => page.key),
       pages: pages.listPages(db),
       reportYear: pages.getSetting(db, 'report_year', String(new Date().getFullYear())),
+      reportSeason: pages.normalizeSeason(pages.getSetting(db, 'report_season', '')) || pages.defaultReportSeason(),
+      reportTerm: pages.reportTermFor(
+        pages.getSetting(db, 'report_year', String(new Date().getFullYear())),
+        pages.normalizeSeason(pages.getSetting(db, 'report_season', '')) || pages.defaultReportSeason()
+      ),
       loginCopy: loginCopy.getLoginCopy(db),
       legacyPageKeys: [...new Set(Object.values(media.BACKGROUND_ALIASES).flat())],
       limits: { image: KIND_LIMITS.image, music: KIND_LIMITS.music, font: KIND_LIMITS.font, rows: records.MAX_ROWS },
@@ -221,6 +230,11 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     res.json({
       items: pages.listPages(db),
       reportYear: pages.getSetting(db, 'report_year', String(new Date().getFullYear())),
+      reportSeason: pages.normalizeSeason(pages.getSetting(db, 'report_season', '')) || pages.defaultReportSeason(),
+      reportTerm: pages.reportTermFor(
+        pages.getSetting(db, 'report_year', String(new Date().getFullYear())),
+        pages.normalizeSeason(pages.getSetting(db, 'report_season', '')) || pages.defaultReportSeason()
+      ),
     });
   });
 
@@ -251,18 +265,45 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     res.json({ success: true });
   });
 
+  router.post('/pages/:key/rename', requireAdmin, jsonBody, (req, res) => {
+    const newKey = String((req.body && req.body.key) || '').trim();
+    try {
+      const result = pageRename.renamePageKey(db, req.params.key, newKey);
+      res.json({ success: true, ...result, key: newKey });
+    } catch (error) {
+      if (error.status) return res.status(error.status).json({ error: error.message });
+      throw error;
+    }
+  });
+
   router.put('/settings', requireAdmin, jsonBody, (req, res) => {
     const body = req.body || {};
     const hasYear = Object.prototype.hasOwnProperty.call(body, 'reportYear');
+    const hasSeason = Object.prototype.hasOwnProperty.call(body, 'reportSeason');
+    const hasTerm = Object.prototype.hasOwnProperty.call(body, 'reportTerm');
     const hasPreface = Object.prototype.hasOwnProperty.call(body, 'loginPreface');
-    if (!hasYear && !hasPreface) return res.status(400).json({ error: '没有要保存的设置' });
+    if (!hasYear && !hasSeason && !hasTerm && !hasPreface) return res.status(400).json({ error: '没有要保存的设置' });
 
     const result = {};
-    if (hasYear) {
-      const year = String(body.reportYear || '').trim();
-      if (!/^\d{4}$/.test(year)) return res.status(400).json({ error: '年度需为 4 位数字' });
+    if (hasYear || hasSeason || hasTerm) {
+      let year = String(body.reportYear ?? pages.getSetting(db, 'report_year', String(new Date().getFullYear()))).trim();
+      let season = pages.normalizeSeason(body.reportSeason ?? pages.getSetting(db, 'report_season', ''));
+      if (!season && hasTerm) {
+        const parsed = pages.seasonFromTerm(body.reportTerm);
+        if (parsed) {
+          year = parsed.year;
+          season = parsed.season;
+        }
+      }
+      if (!/^\d{4}$/.test(year)) return res.status(400).json({ error: '年份需为 4 位数字' });
+      if (!season) return res.status(400).json({ error: '学期只能是春季或秋季' });
       pages.setSetting(db, 'report_year', year);
+      pages.setSetting(db, 'report_season', season);
+      const term = pages.reportTermFor(year, season);
+      pages.setSetting(db, 'report_term', term);
       result.reportYear = year;
+      result.reportSeason = season;
+      result.reportTerm = term;
     }
     if (hasPreface) {
       const saved = loginCopy.setPreface(db, body.loginPreface);
@@ -581,7 +622,7 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
   router.get('/students/:studentId/photos', requireAdmin, (req, res) => {
     const student = findStudent.get(req.params.studentId);
     if (!student) return res.status(404).json({ error: '成员不存在' });
-    const pageList = pages.listPages(db);
+    const pageList = pages.listPages(db).filter(page => page.type !== 'story');
     const groups = {};
     for (const page of pageList) {
       const files = media.listExtraPhotos(student.student_id, page.key);
@@ -595,7 +636,11 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       const student = findStudent.get(req.params.studentId);
       if (!student) return res.status(404).json({ error: '成员不存在' });
       const pageKey = String(req.query.pageKey || '');
-      if (!pages.getPage(db, pageKey)) return res.status(400).json({ error: '归属页面不存在' });
+      const page = pages.getPage(db, pageKey);
+      if (!page) return res.status(400).json({ error: '归属页面不存在' });
+      if (page.type === 'story') {
+        return res.status(400).json({ error: '统一文案页只使用共享背景图，不接受成员附加图片' });
+      }
       if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: '没有收到图片内容' });
       if (req.body.length > KIND_LIMITS.image) {
         return res.status(413).json({ error: `图片不能超过 ${Math.round(KIND_LIMITS.image / 1024 / 1024)}MB` });
@@ -852,9 +897,12 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       // 目录不存在就是没资源
     }
 
+    const enabled = pages.enabledPages(db);
     res.json({
-      pageKeys: pages.enabledPages(db).map(page => page.key),
-      pages: pages.enabledPages(db),
+      pageKeys: enabled.map(page => page.key),
+      memberPageKeys: enabled.filter(page => page.type !== 'story').map(page => page.key),
+      storyPageKeys: enabled.filter(page => page.type === 'story').map(page => page.key),
+      pages: enabled,
       images: {
         shared: media.listEntries('image', null),
         dirs,
@@ -892,6 +940,12 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       if (!media.isSafeSegment(wanted)) return res.status(400).json({ error: '文件名不合法（不能包含斜杠、.. 等字符）' });
 
       const slot = path.parse(wanted).name;
+      if (kind === 'image' && dir) {
+        const page = pages.getPage(db, slot);
+        if (page && page.type === 'story') {
+          return res.status(400).json({ error: '统一文案页只支持共享背景图，不能上传成员专属图' });
+        }
+      }
       if (kind === 'font') {
         if (!FONT_SLOTS.includes(slot)) return res.status(400).json({ error: '字体槽位只能是 display 或 body' });
         if (!media.isWoffBuffer(req.body)) return res.status(400).json({ error: '不是有效的 woff/woff2 字体文件' });
@@ -1025,8 +1079,9 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
   router.post('/archives', requireAdmin, jsonBody, async (req, res, next) => {
     try {
       const year = String((req.body && req.body.year) || '').trim();
+      const season = String((req.body && req.body.season) || '').trim();
       const overwrite = Boolean(req.body && req.body.overwrite);
-      const result = await archives.withLock('归档', async () => archives.createArchive(db, { year, overwrite }));
+      const result = await archives.withLock('归档', async () => archives.createArchive(db, { year, season, overwrite }));
       res.status(201).json({ success: true, ...result });
     } catch (err) {
       if (err.status) return res.status(err.status).json({ error: err.message });
@@ -1110,13 +1165,13 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
   router.post('/archives/restore', requireAdmin, jsonBody, async (req, res, next) => {
     const body = req.body || {};
     const token = String(body.token || '').trim();
-    const year = String(body.year || '').trim();
+    const termKey = String(body.termKey || body.key || '').trim();
     const categories = {
       roster: Boolean(body.roster),
       photos: Boolean(body.photos),
       music: Boolean(body.music),
     };
-    const setReportYear = Boolean(body.setReportYear);
+    const setReportTerm = Boolean(body.setReportTerm);
     const keep = Boolean(body.keep);
     const overwrite = Boolean(body.overwrite);
     let zipPath = null;
@@ -1134,15 +1189,17 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
         if (!uploaded) return res.status(410).json({ error: '上传的归档包已过期，请重新上传' });
         zipPath = uploaded.zipPath;
       } else {
-        if (!archives.isValidYear(year)) return res.status(400).json({ error: '年份不合法' });
-        zipPath = archives.archiveFile(year);
+        const term = archives.parseTermKey(termKey);
+        if (!term) return res.status(400).json({ error: '归档学期不合法' });
+        zipPath = archives.archiveFile(term.key);
         if (!fs.existsSync(zipPath)) return res.status(404).json({ error: '归档不存在' });
       }
 
       if (keep && uploaded) {
-        const targetYear = uploaded.preview.scanned.manifest.year;
-        if (!overwrite && archives.listArchives().some(item => item.year === targetYear)) {
-          return res.status(409).json({ error: `${targetYear} 年的归档已存在，勾选覆盖后才会保存` });
+        const manifest = uploaded.preview.scanned.manifest;
+        const targetKey = archives.termKeyFor(manifest.year, manifest.season || 'fall');
+        if (!overwrite && archives.listArchives().some(item => item.key === targetKey)) {
+          return res.status(409).json({ error: `${pages.reportTermFor(manifest.year, manifest.season || 'fall')}的归档已存在，勾选覆盖后才会保存` });
         }
       }
 
@@ -1157,7 +1214,7 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       const result = await archives.withLock('恢复', async () => archives.restoreArchive(db, {
         zipPath,
         ...categories,
-        setReportYear,
+        setReportTerm,
       }));
 
       let saved = null;
@@ -1178,21 +1235,21 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     }
   });
 
-  router.get('/archives/:year/download', requireAdmin, (req, res, next) => {
-    const year = String(req.params.year || '');
-    if (!archives.isValidYear(year)) return res.status(400).json({ error: '年份不合法' });
-    const target = archives.archiveFile(year);
+  router.get('/archives/:key/download', requireAdmin, (req, res, next) => {
+    const term = archives.parseTermKey(req.params.key);
+    if (!term) return res.status(400).json({ error: '归档学期不合法' });
+    const target = archives.archiveFile(term.key);
     if (!fs.existsSync(target)) return res.status(404).json({ error: '归档不存在' });
-    res.download(target, `annual-report-${year}.zip`, (error) => {
+    res.download(target, `annual-report-${term.key}.zip`, (error) => {
       if (error && !res.headersSent) next(error);
     });
   });
 
-  router.get('/archives/:year/preview', requireAdmin, async (req, res, next) => {
+  router.get('/archives/:key/preview', requireAdmin, async (req, res, next) => {
     try {
-      const year = String(req.params.year || '');
-      if (!archives.isValidYear(year)) return res.status(400).json({ error: '年份不合法' });
-      const target = archives.archiveFile(year);
+      const term = archives.parseTermKey(req.params.key);
+      if (!term) return res.status(400).json({ error: '归档学期不合法' });
+      const target = archives.archiveFile(term.key);
       if (!fs.existsSync(target)) return res.status(404).json({ error: '归档不存在' });
       const preview = await archives.previewArchive(db, target);
       res.json(publicPreview(preview));
@@ -1202,10 +1259,10 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     }
   });
 
-  router.delete('/archives/:year', requireAdmin, (req, res, next) => {
+  router.delete('/archives/:key', requireAdmin, (req, res, next) => {
     try {
       if (archives.currentBusy()) return res.status(409).json({ error: `另一个${archives.currentBusy()}操作正在进行` });
-      res.json({ success: true, ...archives.deleteArchive(req.params.year) });
+      res.json({ success: true, ...archives.deleteArchive(req.params.key) });
     } catch (err) {
       if (err.status) return res.status(err.status).json({ error: err.message });
       next(err);

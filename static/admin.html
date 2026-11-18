@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>管理控制台 · 年度成长报告</title>
+<title>管理控制台 · 学生会骨干学期回顾</title>
 <link rel="stylesheet" href="admin.css">
 </head>
 <body>
@@ -72,14 +72,14 @@
       <p id="ownDirHint" class="muted"></p>
 
       <h2>该成员的专属背景图</h2>
-      <p class="muted">放在 <code id="ownDirPath"></code> 下，会覆盖同名的共享图；某个槽位没配就用共享图或页面自带渐变。</p>
+      <p class="muted">放在 <code id="ownDirPath"></code> 下，会覆盖同名的共享图；某个槽位没配就用共享图或页面自带渐变。统一文案页只使用共享图，不在此列。</p>
       <div id="ownSlots" class="slots"></div>
 
       <h2>共享背景图（所有成员的默认图）</h2>
       <div id="sharedSlots" class="slots"></div>
 
       <h2>该成员的附加图片</h2>
-      <p class="muted">选择归属页面后一次上传多张；每张图片会自动单独成页，插在该页之后，不需要拖动或调大小。同页内按文件名排序（建议 <code>01-xxx.jpg</code>、<code>02-xxx.jpg</code>）。</p>
+      <p class="muted">选择归属页面后一次上传多张；照片显示在对应页面的排版图片槽位里，不需要单独成页。同页内按文件名排序（建议 <code>01-xxx.jpg</code>、<code>02-xxx.jpg</code>）；统一文案页不支持成员附加图片。</p>
       <div class="toolbar">
         <label class="field-label" for="extraPageKey">归属页面</label>
         <select id="extraPageKey" class="field select-narrow"></select>
@@ -109,10 +109,11 @@
         <ul>
           <li><strong>共享背景图</strong>：<code>01-cover.jpg</code> → 所有成员</li>
           <li><strong>成员背景图</strong>：<code>2021001-01-cover.jpg</code>、<code>2021001_01-cover.jpg</code> 或文件夹 <code>2021001/01-cover.jpg</code> → 只有该成员（覆盖共享图）</li>
-          <li><strong>成员附加图片</strong>：<code>2021001__04-memory-1__01.jpg</code>（学号与页面 key 之间是<strong>双下划线</strong>），或文件夹 <code>2021001/04-memory-1/01.jpg</code> → 该成员该页的照片，按文件名排序</li>
+          <li><strong>成员附加图片</strong>：<code>2021001__07-memory-1__01.jpg</code>（学号与页面 key 之间是<strong>双下划线</strong>），或文件夹 <code>2021001/07-memory-1/01.jpg</code> → 该成员该页的照片，按文件名排序</li>
           <li><strong>背景音乐</strong>：<code>2021001.mp3</code> → 该成员的音乐，与学号同名自动生效</li>
         </ul>
         <p>页面槽位名：<span id="batchKeys"></span>。</p>
+        <p>统一文案页只支持共享背景图；不能作为成员专属图或成员附加图片的归属页。</p>
         <p>附加图片只是素材；页面排版里要有对应图片槽位才会按设计位置显示。未占用的照片会临时显示在页面底部。</p>
         <p>支持 jpg / jpeg / png / webp 和 mp3 / m4a / ogg / wav；同名默认跳过，可勾选「同名文件直接覆盖」。</p>
       </div>
@@ -170,15 +171,19 @@
       <div id="previewBox" class="list"></div>
     </section>
 
-    <!-- 年度归档 -->
+    <!-- 归档 -->
     <section id="tab-archives" class="tab-panel" hidden>
       <div class="card editor">
-        <h2>归档当前年度</h2>
+        <h2>归档当前数据</h2>
         <p class="muted">把当前<strong>名单、成员照片（含附加图片）、成员音乐</strong>打包成 zip。共享背景图、装饰图、字体、主题与页面配置不会进入归档。</p>
         <div class="toolbar">
           <label class="field-label" for="archiveYear">年份</label>
           <input id="archiveYear" class="field select-narrow" type="number" min="2000" max="2100" step="1">
-          <button id="createArchiveBtn" class="primary" type="button">归档当前年度</button>
+          <select id="archiveSeason" class="field select-narrow">
+            <option value="spring">春季学期</option>
+            <option value="fall">秋季学期</option>
+          </select>
+          <button id="createArchiveBtn" class="primary" type="button">按所选学期归档</button>
           <button id="refreshArchivesBtn" class="ghost" type="button">刷新</button>
         </div>
         <p id="archiveMessage" class="muted"></p>
@@ -208,7 +213,7 @@
           <label class="check-all"><input id="restoreRoster" type="checkbox" checked> 名单（清空现有名单后写入）</label>
           <label class="check-all"><input id="restorePhotos" type="checkbox" checked> 照片（清空成员照片后写入）</label>
           <label class="check-all"><input id="restoreMusic" type="checkbox" checked> 音乐（清空成员音乐后写入）</label>
-          <label class="check-all"><input id="restoreSetYear" type="checkbox" checked> 同时把年度设为归档年份</label>
+          <label class="check-all"><input id="restoreSetYear" type="checkbox" checked> 同时把学期设为归档学期</label>
           <label class="check-all" id="restoreKeepLabel"><input id="restoreKeep" type="checkbox" checked> 同时保存为正式快照</label>
         </div>
         <div class="toolbar">
@@ -363,6 +368,11 @@
                 <label id="layoutHRow">高<input id="layoutH" class="field" type="number" min="20" max="844" step="1"></label>
               </div>
               <label id="layoutTextRow">文字内容<textarea id="layoutText" class="field" rows="3"></textarea></label>
+              <div id="layoutStoryBodyRow" hidden>
+                <label>统一页正文（段落间空一行）<textarea id="layoutStoryBody" class="field" rows="6" maxlength="2000"></textarea></label>
+                <p class="muted">正文保存在页面文案里，对所有使用该页的主题生效。</p>
+                <button id="layoutStoryBodySave" class="ghost" type="button">保存正文</button>
+              </div>
               <div class="grid">
                 <label id="layoutUnitRow">单位<input id="layoutUnit" class="field" maxlength="8" placeholder="如：天"></label>
                 <label>字体<select id="layoutFont" class="field"></select></label>
@@ -435,9 +445,13 @@
     <!-- 页面注册表 -->
     <section id="tab-pages" class="tab-panel" hidden>
       <div class="toolbar">
-        <label class="field-label" for="reportYearInput">年度</label>
+        <label class="field-label" for="reportYearInput">学期年份</label>
         <input id="reportYearInput" class="field select-narrow" type="number" min="2000" max="2100" step="1">
-        <button id="saveYearBtn" class="primary" type="button">保存年度</button>
+        <select id="reportSeason" class="field select-narrow">
+          <option value="spring">春季学期</option>
+          <option value="fall">秋季学期</option>
+        </select>
+        <button id="saveTermBtn" class="primary" type="button">保存学期</button>
         <span class="grow"></span>
         <button id="addPageBtn" class="primary" type="button">新增页面</button>
         <button id="refreshPagesBtn" class="ghost" type="button">刷新</button>
@@ -448,7 +462,7 @@
         <h3>登录页前言</h3>
         <label class="field-label" for="loginPrefaceInput">标题下方的前言（支持换行）</label>
         <textarea id="loginPrefaceInput" class="field" rows="3" maxlength="500"
-                  placeholder="输入姓名与学号，打开属于你的这一年"></textarea>
+                  placeholder="输入姓名与学号，打开属于你的这一学期"></textarea>
         <p class="muted">显示在登录页标题下方；留空则不显示。保存后成员刷新登录页即可看到。</p>
         <div class="toolbar">
           <button class="primary" type="submit">保存前言</button>
@@ -495,7 +509,7 @@
       <label>承担工作<input id="f_activity2Work" class="field" type="text" maxlength="500"></label>
     </div>
     <div class="grid">
-      <label>年度关键词<input id="f_keyword" class="field" type="text" maxlength="32" placeholder="如：现场定心丸"></label>
+      <label>学期关键词<input id="f_keyword" class="field" type="text" maxlength="32" placeholder="如：现场定心丸"></label>
       <label>关键词依据<input id="f_keywordReason" class="field" type="text" maxlength="500" placeholder="简短说明为什么"></label>
     </div>
     <label>部长寄语<textarea id="f_message" class="field" rows="4"></textarea></label>
@@ -538,7 +552,7 @@
         <option value="activity2Date">活动二日期</option>
         <option value="activity2Work">活动二工作</option>
         <option value="partnerCount">伙伴人数</option>
-        <option value="keyword">年度关键词</option>
+        <option value="keyword">学期关键词</option>
         <option value="keywordReason">关键词依据</option>
         <option value="message">部长寄语</option>
         <option value="bgDir">背景图目录</option>
@@ -640,8 +654,9 @@
       <option value="activities">活动列表</option>
       <option value="memory">活动回忆</option>
       <option value="partners">同行伙伴</option>
-      <option value="keyword">年度关键词</option>
+      <option value="keyword">学期关键词</option>
       <option value="message">部长寄语</option>
+      <option value="story">统一文案</option>
     </select></label>
     <label>标题<input id="p_title" class="field" type="text" maxlength="32"></label>
     <label id="p_statRow" hidden>数字字段
@@ -656,6 +671,14 @@
         <option value="2">活动回忆②</option>
       </select>
     </label>
+    <div id="p_storyRows" hidden>
+      <label>小标题<input id="p_storyKicker" class="field" type="text" maxlength="40" placeholder="如：共同的起点"></label>
+      <label>页面标题<input id="p_storyTitle" class="field" type="text" maxlength="60" placeholder="如：还记得那一天吗"></label>
+      <label>日期<input id="p_storyDate" class="field" type="text" maxlength="30" placeholder="可留空；如 2026年9月14日"></label>
+      <label>正文段落（段落之间空一行）<textarea id="p_storyParagraphs" class="field" rows="6" maxlength="2000"></textarea></label>
+      <label>页脚<input id="p_storyFooter" class="field" type="text" maxlength="160" placeholder="如：北京大学学生会{{reportTerm}}回顾"></label>
+      <p class="muted">页面文案支持 {{reportTerm}} / {{reportYear}} 占位符；默认排版使用这些占位符时，修改此处文案会同步到主题排版。</p>
+    </div>
     <p id="pageFormMessage" class="msg error" hidden></p>
     <div class="toolbar">
       <button class="primary" type="submit">保存</button>
@@ -680,6 +703,7 @@
   </div>
 </div>
 
+<script src="default-layouts.js"></script>
 <script src="admin.js"></script>
 </body>
 </html>

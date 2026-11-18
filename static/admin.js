@@ -20,17 +20,31 @@ const state = {
   previewStudentId: '',
   themeAssignStudentId: '',
   themeMode: 'style',
-  layoutPageKey: '01-cover',
+  layoutPageKey: '',
   layoutSelectedId: '',
   layoutPreviewData: null,
   layoutPreviewFor: '',
   layoutScale: 1,
   pages: [],
   reportYear: '',
+  reportSeason: '',
+  reportTerm: '',
   editingPageKey: null,
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
+
+function memberPageKeyList() {
+  const meta = state.meta || {};
+  if (Array.isArray(meta.memberPageKeys) && meta.memberPageKeys.length > 0) return meta.memberPageKeys;
+  return (meta.pages || []).filter(page => page.enabled && page.type !== 'story').map(page => page.key);
+}
+
+function storyPageKeyList() {
+  const meta = state.meta || {};
+  if (Array.isArray(meta.storyPageKeys) && meta.storyPageKeys.length > 0) return meta.storyPageKeys;
+  return (meta.pages || []).filter(page => page.enabled && page.type === 'story').map(page => page.key);
+}
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -229,12 +243,18 @@ async function enterPanel() {
     state.meta = await request('/meta');
     state.pages = state.meta.pages || [];
     state.reportYear = state.meta.reportYear || '';
-    if (!state.meta.pageKeys.includes(state.layoutPageKey)) state.layoutPageKey = state.meta.pageKeys[0] || '01-cover';
+    state.reportTerm = state.meta.reportTerm || '';
+    state.reportSeason = state.meta.reportSeason || 'fall';
+    if (!state.meta.pageKeys.includes(state.layoutPageKey)) state.layoutPageKey = state.meta.pageKeys[0] || '';
     $('#reportYearInput').value = state.reportYear;
+    $('#reportSeason').value = state.reportSeason;
     $('#archiveYear').value = state.reportYear || new Date().getFullYear();
+    $('#archiveSeason').value = state.reportSeason;
     $('#loginPrefaceInput').value = (state.meta.loginCopy && state.meta.loginCopy.preface) || '';
     $('#headerHint').textContent = (state.meta.headers || []).join('、');
-    $('#batchKeys').textContent = (state.meta.pageKeys || []).join('、');
+    const memberKeys = memberPageKeyList();
+    const storyKeys = storyPageKeyList();
+    $('#batchKeys').textContent = `成员页：${memberKeys.join('、')}${storyKeys.length ? `；统一页（仅共享）：${storyKeys.join('、')}` : ''}`;
     const banner = $('#warnBanner');
     const themeReady = Boolean(state.meta.features && state.meta.features.theme && state.meta.extensions && state.meta.extensions.font);
     if (!state.meta.extensions) {
@@ -777,7 +797,8 @@ async function previewReport(item) {
     for (const [label, value] of [
       ['姓名', data.name],
       ['部门', data.department],
-      ['年度', data.reportYear],
+      ['学期', data.reportTerm || '未设置'],
+      ['学期年份', data.reportYear],
       ['入会日期', data.joinDate || '未填'],
       ['加入天数', data.joinDays === null || data.joinDays === undefined ? '—（未填入会日期）' : `${data.joinDays} 天（实时计算）`],
       ['志愿时长', data.volunteerHours],
@@ -786,7 +807,7 @@ async function previewReport(item) {
       ['活动一', data.activity1 && data.activity1.name ? `${data.activity1.name} ${data.activity1.date || ''}：${data.activity1.work || ''}` : '未填'],
       ['活动二', data.activity2 && data.activity2.name ? `${data.activity2.name} ${data.activity2.date || ''}：${data.activity2.work || ''}` : '未填'],
       ['伙伴人数', data.partnerLine || '—'],
-      ['年度关键词', data.keyword ? `${data.keyword}${data.keywordReason ? `：${data.keywordReason}` : ''}` : '未填'],
+      ['学期关键词', data.keyword ? `${data.keyword}${data.keywordReason ? `：${data.keywordReason}` : ''}` : '未填'],
       ['部长寄语', data.message],
       ['背景图目录', data.bgDir || '（未指定，用学号目录）'],
       ['背景音乐', data.bgMusic || '（未指定，找与学号同名）'],
@@ -885,7 +906,7 @@ $('#batchMediaBtn').addEventListener('click', () => {
   for (const selectId of ['#mediaBatchSlotKey', '#mediaBatchRemoveKey']) {
     const select = $(selectId);
     select.textContent = '';
-    for (const key of state.meta.pageKeys) {
+    for (const key of memberPageKeyList()) {
       const option = el('option', null, pageName(key));
       option.value = key;
       select.append(option);
@@ -1022,6 +1043,7 @@ function renderExtraPageOptions() {
   const previous = select.value;
   select.textContent = '';
   for (const page of state.meta.pages || []) {
+    if (page.type === 'story') continue;
     const option = el('option', null, `${page.title}（${page.key}）${page.enabled ? '' : ' · 已停用'}`);
     option.value = page.key;
     select.append(option);
@@ -1142,7 +1164,7 @@ function renderMedia() {
     : '还没有成员';
   $('#ownDirPath').textContent = ownDir ? `images/${ownDir}/` : 'images/<学号>/';
 
-  renderSlots($('#ownSlots'), state.meta.pageKeys, ownFiles, extensions, 'own', ownDir, student);
+  renderSlots($('#ownSlots'), memberPageKeyList(), ownFiles, extensions, 'own', ownDir, student);
   renderSlots($('#sharedSlots'), state.meta.pageKeys, state.media.images.shared, extensions, 'shared', '', student);
   renderMusic(student);
 }
@@ -1402,8 +1424,13 @@ function studentStmExists(studentId) {
 
 // 从文件名或文件夹结构推断这个文件该放哪儿
 function parseMediaFile(file) {
-  const keys = [...(state.meta.pageKeys || []), ...(state.meta.legacyPageKeys || [])];
-  const extraKeys = (state.meta.pages || []).map(page => page.key).sort((a, b) => b.length - a.length);
+  const allKeys = state.meta.pageKeys || [];
+  const legacyKeys = state.meta.legacyPageKeys || [];
+  const memberKeys = memberPageKeyList();
+  const storyKeys = new Set(storyPageKeyList());
+  const sharedKeys = [...allKeys, ...legacyKeys];
+  const memberFileKeys = [...memberKeys, ...legacyKeys];
+  const extraKeys = (state.meta.pages || []).filter(page => page.type !== 'story').map(page => page.key).sort((a, b) => b.length - a.length);
   const { image: imageExts, music: musicExts } = state.meta.extensions;
 
   // 目录上传时 webkitRelativePath 形如 "我选的文件夹/2021001/01-opening.jpg"，
@@ -1411,7 +1438,7 @@ function parseMediaFile(file) {
   const segments = (file.webkitRelativePath || '').split('/').filter(Boolean);
   const directStudentFolder = segments.length >= 3
     && studentStmExists(segments[0])
-    && (extraKeys.includes(segments[1]) || keys.includes(segments[1]));
+    && (extraKeys.includes(segments[1]) || sharedKeys.includes(segments[1]));
   const parts = segments.length >= 3 && !directStudentFolder ? segments.slice(1) : segments;
   const baseName = parts.length > 0 ? parts[parts.length - 1] : file.name;
   const ext = (baseName.match(/\.[^.]+$/) || [''])[0].toLowerCase();
@@ -1425,18 +1452,27 @@ function parseMediaFile(file) {
   if (parts.length >= 3 && studentStmExists(parts[0]) && extraKeys.includes(parts[1]) && imageExts.includes(ext)) {
     return { kind: 'extra', studentId: parts[0], pageKey: parts[1], name: baseName };
   }
+  if (parts.length >= 3 && studentStmExists(parts[0]) && storyKeys.has(parts[1]) && imageExts.includes(ext)) {
+    return { error: '统一文案页只支持共享背景图，不能作为成员附加图片' };
+  }
 
   // 1) 文件夹形式：<学号>/<槽位>.<扩展名>
-  if (folder && keys.includes(stem) && imageExts.includes(ext)) {
+  if (folder && memberFileKeys.includes(stem) && imageExts.includes(ext)) {
     return { kind: 'image', dir: folder, name: `${stem}${ext}`, studentId: folder };
   }
+  if (folder && storyKeys.has(stem) && imageExts.includes(ext)) {
+    return { error: '统一文案页只支持共享背景图，不能上传成员专属图' };
+  }
   // 2) 共享图：<槽位>.<扩展名>
-  if (!folder && keys.includes(stem) && imageExts.includes(ext)) {
+  if (!folder && sharedKeys.includes(stem) && imageExts.includes(ext)) {
     return { kind: 'image', dir: '', name: `${stem}${ext}` };
   }
   // 3) 成员专属图：<学号>-<槽位>.<扩展名> 或 <学号>_<槽位>.<扩展名>
   const matched = stem.match(/^(.+?)[-_](.+)$/);
-  if (matched && keys.includes(matched[2]) && imageExts.includes(ext)) {
+  if (matched && storyKeys.has(matched[2]) && imageExts.includes(ext)) {
+    return { error: '统一文案页只支持共享背景图，不能上传成员专属图' };
+  }
+  if (matched && memberFileKeys.includes(matched[2]) && imageExts.includes(ext)) {
     return { kind: 'image', dir: matched[1], name: `${matched[2]}${ext}`, studentId: matched[1] };
   }
   // 4) 成员附加图片：<学号>__<页面key>__<文件名>.<扩展名>
@@ -1444,6 +1480,10 @@ function parseMediaFile(file) {
   if (extraSep > 0 && imageExts.includes(ext)) {
     const studentId = stem.slice(0, extraSep);
     const rest = stem.slice(extraSep + 2);
+    const storyKey = [...storyKeys].find(key => rest.startsWith(`${key}__`));
+    if (storyKey) {
+      return { error: '统一文案页只支持共享背景图，不能作为成员附加图片' };
+    }
     const pageKey = /^[A-Za-z0-9_-]{1,32}$/.test(studentId)
       ? extraKeys.find(key => rest.startsWith(`${key}__`))
       : '';
@@ -1770,28 +1810,29 @@ async function loadArchives() {
   state.archives = data.items || [];
   renderArchives();
   if (!$('#archiveYear').value) $('#archiveYear').value = state.reportYear || '';
+  if (!$('#archiveSeason').value) $('#archiveSeason').value = state.reportSeason || 'fall';
 }
 
 function renderArchives() {
   const box = $('#archiveList');
   box.textContent = '';
   if (state.archives.length === 0) {
-    box.append(el('p', 'muted', '还没有归档快照。先点上方「归档当前年度」生成一份。'));
+    box.append(el('p', 'muted', '还没有归档快照。先选年份和春季/秋季学期，再点上方按钮生成一份。'));
     return;
   }
   for (const item of state.archives) {
     const counts = item.counts || {};
     const row = el('div', 'row');
     const main = el('div', 'row-main');
-    main.append(el('strong', null, `${item.year} 年`));
+    main.append(el('strong', null, item.reportTerm || `${item.year} 年`));
     main.append(el('span', 'muted', `${counts.students || 0} 人 · 照片 ${counts.imageFiles || 0} 张 + 附加 ${counts.extraFiles || 0} 张 · 音乐 ${counts.musicFiles || 0} 首 · ${formatBytes(item.size)}`));
     main.append(el('span', 'muted', `生成于 ${item.createdAt ? new Date(item.createdAt).toLocaleString('zh-CN') : '—'}`));
     const actions = el('div', 'row-actions');
     const download = el('a', 'ghost', '下载');
-    download.href = `${API}/archives/${encodeURIComponent(item.year)}/download`;
+    download.href = `${API}/archives/${encodeURIComponent(item.key)}/download`;
     actions.append(download);
-    actions.append(button('恢复', 'ghost', () => openYearRestore(item.year)));
-    actions.append(button('删除', 'danger', () => removeArchive(item.year)));
+    actions.append(button('恢复', 'ghost', () => openYearRestore(item.key)));
+    actions.append(button('删除', 'danger', () => removeArchive(item.key)));
     row.append(main, actions);
     box.append(row);
   }
@@ -1799,6 +1840,7 @@ function renderArchives() {
 
 async function createArchive() {
   const year = $('#archiveYear').value.trim();
+  const season = $('#archiveSeason').value;
   if (!/^\d{4}$/.test(year)) return alertDialog('年份需为四位数字（2000–2100）');
   const message = $('#archiveMessage');
   const btn = $('#createArchiveBtn');
@@ -1807,19 +1849,20 @@ async function createArchive() {
   try {
     let result;
     try {
-      result = await request('/archives', { method: 'POST', body: { year } });
+      result = await request('/archives', { method: 'POST', body: { year, season } });
     } catch (error) {
       if (error.status !== 409) throw error;
-      const overwrite = await confirmDialog(`${year} 年的归档已存在。覆盖后旧快照会被永久删除，继续吗？`, {
+      const label = `${year} 年${season === 'spring' ? '春季' : '秋季'}学期`;
+      const overwrite = await confirmDialog(`${label}的归档已存在。覆盖后旧快照会被永久删除，继续吗？`, {
         title: '覆盖归档', confirmText: '覆盖旧快照', danger: true,
       });
       if (!overwrite) {
         message.textContent = '';
         return;
       }
-      result = await request('/archives', { method: 'POST', body: { year, overwrite: true } });
+      result = await request('/archives', { method: 'POST', body: { year, season, overwrite: true } });
     }
-    message.textContent = `已生成 ${result.year} 年归档（${formatBytes(result.size)}）。`;
+    message.textContent = `已生成 ${result.reportTerm || `${result.year} 年`}归档（${formatBytes(result.size)}）。`;
     toast('归档已生成');
     await loadArchives();
   } catch (error) {
@@ -1831,14 +1874,14 @@ async function createArchive() {
   }
 }
 
-async function removeArchive(year) {
-  const ok = await confirmDialog(`删除 ${year} 年的归档包？快照文件会被永久删除，无法撤销。`, {
+async function removeArchive(key) {
+  const ok = await confirmDialog(`删除这个归档包？快照文件会被永久删除，无法撤销。`, {
     title: '删除归档', confirmText: '删除', danger: true,
   });
   if (!ok) return;
   try {
-    await request(`/archives/${encodeURIComponent(year)}`, { method: 'DELETE' });
-    toast(`已删除 ${year} 年归档`);
+    await request(`/archives/${encodeURIComponent(key)}`, { method: 'DELETE' });
+    toast('已删除归档');
     await loadArchives();
   } catch (error) {
     if (error.status === 401) return showLogin('登录已过期，请重新登录');
@@ -1869,10 +1912,10 @@ function uploadArchiveFile(file) {
   });
 }
 
-async function openYearRestore(year) {
+async function openYearRestore(key) {
   try {
-    const preview = await request(`/archives/${encodeURIComponent(year)}/preview`);
-    state.restore = { type: 'year', year, preview };
+    const preview = await request(`/archives/${encodeURIComponent(key)}/preview`);
+    state.restore = { type: 'year', key, preview };
     renderRestoreBox();
   } catch (error) {
     if (error.status === 401) return showLogin('登录已过期，请重新登录');
@@ -1892,7 +1935,7 @@ function renderRestoreBox() {
   const photos = current.photos || {};
   const music = current.music || {};
   $('#restoreCard').hidden = false;
-  $('#restoreSummary').textContent = `归档 ${preview.source ? preview.source.year : ''} 年：${incoming.students || 0} 人 · 照片 ${(incoming.imageFiles || 0) + (incoming.extraFiles || 0)} 个 · 音乐 ${incoming.musicFiles || 0} 个；当前 ${current.students || 0} 人 · 照片 ${photos.files || 0} 个 · 音乐 ${music.files || 0} 个。`;
+  $('#restoreSummary').textContent = `归档 ${preview.source ? preview.source.reportTerm || `${preview.source.year} 年` : ''}：${incoming.students || 0} 人 · 照片 ${(incoming.imageFiles || 0) + (incoming.extraFiles || 0)} 个 · 音乐 ${incoming.musicFiles || 0} 个；当前 ${current.students || 0} 人 · 照片 ${photos.files || 0} 个 · 音乐 ${music.files || 0} 个。`;
   const warnings = preview.warnings || [];
   $('#restoreWarnings').textContent = warnings.join('；');
   $('#restoreWarnings').hidden = warnings.length === 0;
@@ -1926,7 +1969,7 @@ async function confirmRestore() {
     music: $('#restoreMusic').checked,
   };
   if (!categories.roster && !categories.photos && !categories.music) return alertDialog('至少选择名单、照片、音乐中的一类');
-  const setReportYear = $('#restoreSetYear').checked;
+  const setReportTerm = $('#restoreSetYear').checked;
   const keep = restore.type === 'upload' && $('#restoreKeep').checked;
   const preview = restore.preview || {};
   const incoming = preview.incoming || {};
@@ -1937,7 +1980,7 @@ async function confirmRestore() {
     parts.push(`清空当前 ${((current.photos || {}).files) || 0} 个成员照片文件并写入 ${(incoming.imageFiles || 0) + (incoming.extraFiles || 0)} 个`);
   }
   if (categories.music) parts.push(`清空当前 ${((current.music || {}).files) || 0} 首成员音乐并写入 ${incoming.musicFiles || 0} 首`);
-  if (setReportYear) parts.push(`把年度改为 ${preview.source ? preview.source.year : ''}`);
+  if (setReportTerm) parts.push(`把学期改为 ${preview.source ? preview.source.reportTerm : ''}`);
 
   const ok = await confirmDialog(`将执行：${parts.join('；')}。文件操作不可撤销，继续吗？`, {
     title: '恢复归档', confirmText: '开始恢复', danger: true,
@@ -1949,19 +1992,19 @@ async function confirmRestore() {
   try {
     const body = {
       ...categories,
-      setReportYear,
+      setReportTerm,
       keep,
       overwrite: false,
     };
     if (restore.type === 'upload') body.token = restore.token;
-    else body.year = restore.year;
+    else body.termKey = restore.key;
 
     let result;
     try {
       result = await request('/archives/restore', { method: 'POST', body });
     } catch (error) {
       if (error.status !== 409 || !keep) throw error;
-      const overwrite = await confirmDialog('该年份的归档已存在，覆盖旧快照后继续？', {
+      const overwrite = await confirmDialog('该学期的归档已存在，覆盖旧快照后继续？', {
         title: '覆盖归档', confirmText: '覆盖并恢复', danger: true,
       });
       if (!overwrite) throw error;
@@ -1984,11 +2027,14 @@ async function confirmRestore() {
     await loadMedia();
     await loadExtras();
     await loadArchives();
-    if (result.setReportYear) {
+    if (result.setReportTerm) {
       state.meta = await request('/meta');
       state.reportYear = state.meta.reportYear || '';
+      state.reportSeason = state.meta.reportSeason || 'fall';
       $('#reportYearInput').value = state.reportYear;
+      $('#reportSeason').value = state.reportSeason;
       $('#archiveYear').value = state.reportYear;
+      $('#archiveSeason').value = state.reportSeason;
     }
   } catch (error) {
     if (error.status === 401) return showLogin('登录已过期，请重新登录');
@@ -2636,9 +2682,9 @@ const LAYOUT_W = 390;
 const LAYOUT_H = 844;
 const LAYOUT_PLACEHOLDERS = [
   'name', 'department', 'joinDays', 'volunteerHours', 'activityCount', 'partner', 'message',
-  'reportYear', 'activities', 'activity1Name', 'activity1Date', 'activity1Work',
+  'reportYear', 'reportTerm', 'activities', 'activity1Name', 'activity1Date', 'activity1Work',
   'activity2Name', 'activity2Date', 'activity2Work', 'partnerCount', 'partnerLine', 'partnerCaption',
-  'keyword', 'keywordReason',
+  'keyword', 'keywordReason', 'storyKicker', 'storyTitle', 'storyDate', 'storyBody', 'storyFooter',
 ];
 const LAYOUT_NUMERIC = new Set(['joinDays', 'volunteerHours', 'activityCount', 'partnerCount']);
 const LAYOUT_FALLBACK_SAMPLE = {
@@ -2646,14 +2692,14 @@ const LAYOUT_FALLBACK_SAMPLE = {
   activities: ['迎新晚会', '支教'],
   activity1Name: '迎新晚会', activity1Date: '2026-09-10', activity1Work: '现场统筹',
   activity2Name: '支教', activity2Date: '2026-07-15', activity2Work: '课程设计',
-  partnerCount: 12, partnerLine: '这一年，你与 12 位伙伴并肩同行。', partnerCaption: '这一年，你与伙伴并肩同行。',
+  partnerCount: 12, partnerLine: '这一学期，你与 12 位伙伴并肩同行。', partnerCaption: '这一学期，你与伙伴并肩同行。',
   keyword: '现场定心丸', keywordReason: '每次活动都能稳住场面', message: '愿你保持热爱，继续向前。',
-  reportYear: String(new Date().getFullYear()),
+  reportYear: String(new Date().getFullYear()), reportTerm: '2026年秋季学期',
 };
 // 成员数据为空时的兜底，与成员端默认版式保持一致
 const LAYOUT_FALLBACK_TEXT = {
-  partnerLine: '这一年，你和伙伴们并肩同行。',
-  partnerCaption: '这一年，你和伙伴们并肩同行。',
+  partnerLine: '这一学期，你和伙伴们并肩同行。',
+  partnerCaption: '这一学期，你和伙伴们并肩同行。',
   message: '（暂无寄语）',
   keyword: '待揭晓',
   keywordReason: '',
@@ -2704,8 +2750,21 @@ function layoutSubstitute(text, sample) {
 
 function layoutSample() {
   const data = state.layoutPreviewData;
-  if (!data) return LAYOUT_FALLBACK_SAMPLE;
+  const page = currentLayoutPage();
+  const story = page && page.type === 'story' ? (page.config || {}) : null;
+  const term = (data && data.reportTerm) || state.reportTerm || '';
+  const year = (data && data.reportYear) || state.reportYear || '';
+  const fill = (text) => String(text || '').replace(/\{\{\s*(reportTerm|reportYear)\s*\}\}/g, (_, key) => (key === 'reportTerm' ? term : year));
+  const storySample = story ? {
+    storyKicker: fill(story.kicker),
+    storyTitle: fill(story.title || (page.title || '').split('｜').pop()),
+    storyDate: fill(story.date),
+    storyBody: Array.isArray(story.paragraphs) ? story.paragraphs.map(fill).join('\n\n') : '',
+    storyFooter: fill(story.footer),
+  } : {};
+  if (!data) return { ...LAYOUT_FALLBACK_SAMPLE, ...storySample };
   return {
+    ...storySample,
     name: data.name,
     department: data.department,
     joinDays: data.joinDays,
@@ -2725,126 +2784,22 @@ function layoutSample() {
     keywordReason: data.keywordReason,
     message: data.message,
     reportYear: data.reportYear,
+    reportTerm: data.reportTerm || state.reportTerm,
     extras: data.extras || {},
   };
 }
 
+const layoutDefaults = (typeof window !== 'undefined' && window.DefaultLayouts) || {
+  defaultLayoutTemplate: () => [],
+  defaultExtraSlots: () => [],
+};
+
 function defaultLayoutTemplate(page) {
-  const type = page && page.type;
-  const config = (page && page.config) || {};
-  const line = (id, y, text, opts = {}) => ({
-    id, type: 'text', x: 25, y, w: 340, text,
-    unit: opts.unit || '', font: opts.font || 'body', size: opts.size || 15, weight: opts.weight || 400,
-    color: '#f4f7ff', align: opts.align || 'center', lineHeight: opts.lineHeight || 1.4,
-    opacity: opts.opacity === undefined ? 0.72 : opts.opacity, z: 1,
-  });
-  const name = (id, y, text, size = 42) => line(id, y, text, { font: 'display', size, weight: 700, lineHeight: 1.25, opacity: 1 });
-  const number = (id, y, text, unit) => line(id, y, text, { unit, font: 'display', size: 76, weight: 800, lineHeight: 1, opacity: 1 });
-  const photo = (id, slot, opts = {}) => ({
-    id, type: 'extra', slot,
-    x: opts.x === undefined ? 25 : opts.x, y: opts.y === undefined ? 140 : opts.y,
-    w: opts.w || 160, h: opts.h || 120, fit: opts.fit || 'cover', radius: opts.radius === undefined ? 12 : opts.radius,
-    opacity: 1, z: 1,
-  });
-
-  if (type === 'cover') {
-    return [
-      line('t-year', 337, '{{reportYear}} 年度回顾'),
-      name('t-name', 377, '{{name}}'),
-      line('t-dept', 437, '{{department}}'),
-      line('t-dedication', 487, '这一年，你的每一份付出，都值得被记录。', { size: 14, opacity: 0.6 }),
-      line('t-hint', 600, '上滑继续', { size: 13, opacity: 0.5 }),
-    ];
-  }
-  if (type === 'stat') {
-    if (config.field === 'activityCount') {
-      return [
-        line('t-line', 330, '这一年，你参与了'),
-        number('t-num', 372, '{{activityCount}}', '次'),
-        line('t-sub', 490, '活动，每一次都在场'),
-      ];
-    }
-    return [
-      line('t-line', 330, '这一年，你累计贡献了'),
-      number('t-num', 372, '{{volunteerHours}}', '小时'),
-      line('t-sub', 490, '的志愿服务'),
-    ];
-  }
-  if (type === 'activities') {
-    return [
-      line('t-title', 312, '活动足迹'),
-      line('t-line', 357, '这一年，你参与了'),
-      number('t-num', 397, '{{activityCount}}', '次活动'),
-      line('t-list', 512, '{{activities}}', { size: 13, lineHeight: 1.7 }),
-      line('t-sub', 575, '每一次都在场'),
-    ];
-  }
-  if (type === 'memory') {
-    const index = config.index === 2 ? 2 : 1;
-    return [
-      line('t-title', 135, '活动回忆'),
-      name('t-name', 185, `{{activity${index}Name}}`, 28),
-      line('t-date', 250, `{{activity${index}Date}}`, { size: 13, opacity: 0.6 }),
-      line('t-work', 290, `{{activity${index}Work}}`, { size: 15, lineHeight: 1.8, opacity: 0.85 }),
-      photo('t-photo-1', 1, { x: 25, y: 415, w: 160, h: 170 }),
-      photo('t-photo-2', 2, { x: 205, y: 415, w: 160, h: 170 }),
-      line('t-sub', 685, index === 1 ? '定格一次投入' : '再看一个瞬间'),
-    ];
-  }
-  if (type === 'partners') {
-    return [
-      line('t-line', 200, '同行伙伴'),
-      number('t-num', 240, '{{partnerCount}}', '位'),
-      line('t-sub', 360, '{{partnerCaption}}'),
-      photo('t-photo-1', 1, { x: 55, y: 440, w: 280, h: 200, radius: 14 }),
-    ];
-  }
-  if (type === 'keyword') {
-    return [
-      line('t-line', 330, '你的年度关键词是'),
-      name('t-keyword', 378, '{{keyword}}'),
-      line('t-reason', 458, '{{keywordReason}}', { size: 14, lineHeight: 1.8 }),
-    ];
-  }
-  if (type === 'message') {
-    return [
-      line('t-line', 190, '部长想对你说'),
-      line('t-message', 245, '{{message}}', { size: 17, lineHeight: 2, align: 'left', opacity: 1 }),
-      line('t-closing', 640, '感谢这一年的同行，期待下一程的你', { size: 13, opacity: 0.6 }),
-    ];
-  }
-  return [];
+  return layoutDefaults.defaultLayoutTemplate(page);
 }
 
-function estimatedTextHeight(element) {
-  return Math.max(56, Math.round(element.size * element.lineHeight * 2.2));
-}
-
-// 默认放在「承担工作 / 伙伴文案」下面；已有图片槽位时沿用它的高度
 function defaultExtraSlots(page, elements = []) {
-  if (!page) return [];
-  const existing = elements.find(element => element.type === 'extra');
-  if (page.type === 'memory') {
-    const work = elements.find(element => element.type === 'text' && /activity[12]Work/.test(element.text || ''));
-    const sub = elements.find(element => element.type === 'text' && (element.id === 't-sub' || /定格一次投入|再看一个瞬间/.test(element.text || '')));
-    let y = existing ? existing.y : (work ? work.y + estimatedTextHeight(work) + 14 : 380);
-    let h = existing ? existing.h : 170;
-    if (!existing && sub && sub.y > y + 60) h = Math.min(h, sub.y - y - 14);
-    h = Math.max(60, h);
-    y = Math.min(y, 844 - h - 44);
-    return [
-      { slot: 1, x: 25, y, w: 160, h, radius: 12 },
-      { slot: 2, x: 205, y, w: 160, h, radius: 12 },
-    ];
-  }
-  if (page.type === 'partners') {
-    const caption = elements.find(element => element.type === 'text' && /partnerCaption/.test(element.text || ''));
-    let y = existing ? existing.y : (caption ? caption.y + estimatedTextHeight(caption) + 14 : 400);
-    const h = existing ? existing.h : 200;
-    y = Math.min(y, 844 - h - 44);
-    return [{ slot: 1, x: 55, y, w: 280, h, radius: 14 }];
-  }
-  return [];
+  return layoutDefaults.defaultExtraSlots(page, elements);
 }
 
 function currentLayoutPage() {
@@ -2952,7 +2907,7 @@ function renderLayoutPageSelect() {
   for (const key of state.meta.pageKeys) select.append(new Option(pageName(key), key));
   if (state.meta.pageKeys.includes(current)) select.value = current;
   else {
-    state.layoutPageKey = state.meta.pageKeys[0] || '01-cover';
+    state.layoutPageKey = state.meta.pageKeys[0] || '';
     select.value = state.layoutPageKey;
   }
 }
@@ -3201,6 +3156,7 @@ function renderLayoutProperties() {
     const row = $(`#${id}`);
     if (row) row.hidden = !isText;
   }
+  if (!isText) $('#layoutStoryBodyRow').hidden = true;
   for (const id of ['layoutFont', 'layoutSize', 'layoutWeight', 'layoutColor', 'layoutAlign']) {
     const input = $(`#${id}`);
     const label = input && input.closest('label');
@@ -3214,6 +3170,14 @@ function renderLayoutProperties() {
   if (isText) {
     $('#layoutText').value = element.text || '';
     $('#layoutUnit').value = element.unit || '';
+    const storyBody = /\{\{\s*storyBody\s*\}\}/.test(String(element.text || ''));
+    const storyBodyRow = $('#layoutStoryBodyRow');
+    if (storyBodyRow) storyBodyRow.hidden = !storyBody;
+    if (storyBody) {
+      const page = currentLayoutPage();
+      const paragraphs = page && page.config && Array.isArray(page.config.paragraphs) ? page.config.paragraphs : [];
+      $('#layoutStoryBody').value = paragraphs.join('\n\n');
+    }
     const fontSelect = $('#layoutFont');
     fontSelect.textContent = '';
     fontSelect.append(new Option('系统默认', ''));
@@ -3267,6 +3231,9 @@ function renderLayoutEditor() {
   if (page && layoutPageElements().length === 0) {
     setLayoutPageElements(state.layoutPageKey, defaultLayoutTemplate(page));
   }
+  const isStoryPage = Boolean(page && page.type === 'story');
+  $('#layoutAddExtra').hidden = isStoryPage;
+  $('#layoutFillExtras').hidden = isStoryPage;
   if (!layoutPageElements().some(element => element.id === state.layoutSelectedId)) state.layoutSelectedId = '';
   renderLayoutCanvas();
   const key = state.layoutPageKey;
@@ -3433,6 +3400,28 @@ $('#layoutSaveTheme').addEventListener('click', () => saveTheme(false));
 $('#layoutPreviewTheme').addEventListener('click', () => saveTheme(true));
 
 $('#layoutText').addEventListener('input', (event) => updateSelectedLayoutElement({ text: event.target.value }));
+$('#layoutStoryBodySave').addEventListener('click', async () => {
+  const page = currentLayoutPage();
+  if (!page || page.type !== 'story') return;
+  const paragraphs = $('#layoutStoryBody').value.split(/\n\s*\n/).map(item => item.trim()).filter(Boolean);
+  const config = { ...(page.config || {}), paragraphs };
+  try {
+    const result = await request(`/pages/${encodeURIComponent(page.key)}`, {
+      method: 'PUT',
+      body: { type: 'story', title: page.title, config },
+    });
+    if (result.page) {
+      page.config = result.page.config;
+      const saved = (page.config && page.config.paragraphs) || [];
+      $('#layoutStoryBody').value = saved.join('\n\n');
+    }
+    renderLayoutCanvas();
+    toast('统一页正文已保存');
+  } catch (error) {
+    if (error.status === 401) return showLogin('登录已过期，请重新登录');
+    showError(error);
+  }
+});
 $('#layoutUnit').addEventListener('input', (event) => updateSelectedLayoutElement({ unit: event.target.value }));
 $('#layoutFont').addEventListener('change', (event) => updateSelectedLayoutElement({ font: event.target.value || null }));
 $('#layoutSize').addEventListener('input', (event) => updateSelectedLayoutElement({ size: Math.round(clampLayout(Number(event.target.value) || 16, 8, 160)) }));
@@ -3500,7 +3489,7 @@ function renderPages() {
     checkbox.addEventListener('change', () => togglePage(page, checkbox.checked));
     const main = el('div', 'row-main');
     main.append(el('strong', null, page.title));
-    main.append(el('span', 'muted', `${page.key} · ${page.typeLabel || page.type} · 第 ${page.position} 位${page.enabled ? '' : ' · 已停用'}`));
+    main.append(el('span', 'muted', `${page.key} · ${page.typeLabel || page.type} · 第 ${page.position} 位${page.type === 'story' ? ' · 统一页' : ''}${page.enabled ? '' : ' · 已停用'}`));
     head.append(checkbox, main);
     row.append(head);
 
@@ -3508,6 +3497,7 @@ function renderPages() {
     actions.append(button('上移', 'ghost', () => movePage(page, 'up')));
     actions.append(button('下移', 'ghost', () => movePage(page, 'down')));
     actions.append(button('编辑', 'ghost', () => openPageEditor(page)));
+    actions.append(button('改 key', 'ghost', () => renamePage(page)));
     actions.append(button('删除', 'danger', () => deletePage(page)));
     row.append(actions);
     box.append(row);
@@ -3518,6 +3508,7 @@ function syncPageConfigRows() {
   const type = $('#p_type').value;
   $('#p_statRow').hidden = type !== 'stat';
   $('#p_memoryRow').hidden = type !== 'memory';
+  $('#p_storyRows').hidden = type !== 'story';
 }
 
 function openPageEditor(page) {
@@ -3528,6 +3519,11 @@ function openPageEditor(page) {
   const config = (page && page.config) || {};
   $('#p_statField').value = config.field === 'activityCount' ? 'activityCount' : 'volunteerHours';
   $('#p_memoryIndex').value = String(config.index === 2 ? 2 : 1);
+  $('#p_storyKicker').value = config.kicker || '';
+  $('#p_storyTitle').value = config.title || '';
+  $('#p_storyDate').value = config.date || '';
+  $('#p_storyParagraphs').value = Array.isArray(config.paragraphs) ? config.paragraphs.join('\n\n') : '';
+  $('#p_storyFooter').value = config.footer || '';
   $('#pageFormMessage').hidden = true;
   syncPageConfigRows();
   $('#pageEditorOverlay').hidden = false;
@@ -3542,10 +3538,17 @@ async function refreshAfterPages() {
   state.meta = await request('/meta');
   state.pages = state.meta.pages || [];
   state.reportYear = state.meta.reportYear || '';
+  state.reportTerm = state.meta.reportTerm || '';
+  state.reportSeason = state.meta.reportSeason || 'fall';
   $('#reportYearInput').value = state.reportYear;
-  $('#batchKeys').textContent = (state.meta.pageKeys || []).join('、');
+  $('#reportSeason').value = state.reportSeason;
+  $('#archiveYear').value = state.reportYear;
+  $('#archiveSeason').value = state.reportSeason;
+  const memberKeys = memberPageKeyList();
+    const storyKeys = storyPageKeyList();
+    $('#batchKeys').textContent = `成员页：${memberKeys.join('、')}${storyKeys.length ? `；统一页（仅共享）：${storyKeys.join('、')}` : ''}`;
   if (!(state.meta.pageKeys || []).includes(state.layoutPageKey)) {
-    state.layoutPageKey = (state.meta.pageKeys || [])[0] || '01-cover';
+    state.layoutPageKey = (state.meta.pageKeys || [])[0] || '';
     state.layoutSelectedId = '';
   }
   renderPages();
@@ -3592,19 +3595,46 @@ async function deletePage(page) {
   }
 }
 
+async function renamePage(page) {
+  const input = await promptDialog(`把页面「${page.title}」的 key 改为：`, page.key);
+  if (input === null) return;
+  const key = String(input).trim();
+  if (!key || key === page.key) return;
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(key)) return alertDialog('key 只能包含字母、数字、下划线和短横线（1–40 位）');
+  if (!await confirmDialog(
+    `改为 ${key} 会同时搬迁共享图、成员图、附加图片目录和主题排版里的旧 key；旧文件名和链接会失效。继续吗？`,
+    { title: '修改页面 key', confirmText: '继续改 key', danger: true }
+  )) return;
+  try {
+    await request(`/pages/${encodeURIComponent(page.key)}/rename`, { method: 'POST', body: { key } });
+    await refreshAfterPages();
+    toast(`页面 key 已改为 ${key}`);
+  } catch (error) {
+    if (error.status === 401) return showLogin('登录已过期，请重新登录');
+    showError(error);
+  }
+}
+
 $('#addPageBtn').addEventListener('click', () => openPageEditor(null));
 $('#refreshPagesBtn').addEventListener('click', () => {
   refreshAfterPages().then(() => toast('页面已刷新')).catch(showError);
 });
 $('#pageCancel').addEventListener('click', closePageEditor);
 $('#p_type').addEventListener('change', syncPageConfigRows);
-$('#saveYearBtn').addEventListener('click', async () => {
+$('#saveTermBtn').addEventListener('click', async () => {
   const year = $('#reportYearInput').value.trim();
-  if (!/^\d{4}$/.test(year)) return alertDialog('年度需为 4 位数字');
+  const season = $('#reportSeason').value;
+  if (!/^\d{4}$/.test(year)) return alertDialog('年份需为 4 位数字');
   try {
-    await request('/settings', { method: 'PUT', body: { reportYear: year } });
-    state.reportYear = year;
-    toast('年度已更新');
+    const data = await request('/settings', { method: 'PUT', body: { reportYear: year, reportSeason: season } });
+    state.reportYear = data.reportYear || year;
+    state.reportSeason = data.reportSeason || season;
+    state.reportTerm = data.reportTerm || state.reportTerm;
+    $('#reportYearInput').value = state.reportYear;
+    $('#reportSeason').value = state.reportSeason;
+    $('#archiveYear').value = state.reportYear;
+    $('#archiveSeason').value = state.reportSeason;
+    toast('学期已更新');
   } catch (error) {
     if (error.status === 401) return showLogin('登录已过期，请重新登录');
     showError(error);
@@ -3639,7 +3669,15 @@ $('#pageForm').addEventListener('submit', async (event) => {
     ? { field: $('#p_statField').value }
     : type === 'memory'
       ? { index: Number($('#p_memoryIndex').value) }
-      : {};
+      : type === 'story'
+        ? {
+          kicker: $('#p_storyKicker').value.trim(),
+          title: $('#p_storyTitle').value.trim(),
+          date: $('#p_storyDate').value.trim(),
+          paragraphs: $('#p_storyParagraphs').value.split(/\n\s*\n/).map(item => item.trim()).filter(Boolean),
+          footer: $('#p_storyFooter').value.trim(),
+        }
+        : {};
   try {
     if (state.editingPageKey) {
       await request(`/pages/${encodeURIComponent(state.editingPageKey)}`, { method: 'PUT', body: { type, title, config } });

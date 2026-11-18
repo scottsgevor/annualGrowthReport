@@ -83,8 +83,9 @@ if (studentColumns.includes('password_hash')) db.exec('ALTER TABLE students DROP
 
 // 老库没有默认主题时补一条；必须放在 students.theme 列补齐之后
 require('./lib/themes').ensureDefault(db);
-// 页面注册表与年度设置：空库或页面被全部删掉时补默认 8 页
+// 页面注册表与学期/归档年份：空库补默认 16 页；旧默认 8 页由 pages.migrateStoryPages 迁移
 require('./lib/pages').seed(db);
+require('./lib/pages').migrateStoryPages(db);
 // 一次性把早前生成的默认排版模板垂直居中（只动与旧模板完全一致的页面）
 require('./lib/layout-migrate').migrateDefaultLayouts(db);
 
