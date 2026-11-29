@@ -55,6 +55,7 @@
         <button id="batchEditBtn" class="primary" type="button">批量编辑</button>
         <button id="batchMediaBtn" class="primary" type="button">批量媒体</button>
         <button id="batchThemeBtn" class="primary" type="button">应用主题</button>
+        <button id="batchPagesBtn" class="primary" type="button">页面显示</button>
         <button id="batchExportBtn" class="ghost" type="button">导出所选</button>
         <button id="batchDeleteBtn" class="danger" type="button">批量删除</button>
         <button id="batchClearBtn" class="ghost" type="button">取消选择</button>
@@ -146,7 +147,8 @@
       <p class="muted">勾选后会先删除全部成员再写入本次文件（只清名单，不删除照片与音乐）。改动勾选后需要重新预览；名单清空后旧成员需要重新登录。</p>
       <h2>批量添加 / 更新（粘贴文本）</h2>
       <p class="muted">每行一名成员，字段顺序：<code id="headerHint"></code>。逗号或 Tab 分隔，字段内含逗号请用双引号包起来；空行与 <code>#</code> 开头的行会忽略。一行就是单条，多行就是多条。</p>
-      <textarea id="importText" class="field" rows="6" placeholder="2021004,王五,外联部,2024-09-01,60,8,迎新晚会、支教,迎新晚会,2026-09-10,现场统筹,支教,2026-07-15,课程设计,12,现场定心丸,总能稳住场面,继续加油,,"></textarea>
+      <textarea id="importText" class="field" rows="6" placeholder="学号,姓名,部门,入会日期,志愿时长,活动次数,活动记录,活动一名称,活动一日期,活动一工作,活动二名称,活动二日期,活动二工作,伙伴人数,学期关键词,关键词依据,部长寄语,背景图目录,背景音乐,隐藏页面&#10;2021004,王五,外联部,2024-09-01,60,8,迎新晚会、支教,迎新晚会,2026-09-10,现场统筹,支教,2026-07-15,课程设计,12,现场定心丸,总能稳住场面,继续加油,,,05-activities"></textarea>
+      <p class="muted">最后一列「隐藏页面」可只填编号（如 `05 07`，按 key 前缀识别），也可填完整 key（如 `05-activities`）；多个可用顿号、逗号、空格、斜杠等分隔（大小写与全角字符会自动校正），留空=全部显示。粘贴 20 列时请连同第一行表头一起粘贴（旧版 20 列带密码列，没有表头无法区分）；只粘 19 列或旧版 11 列时可以省略表头。</p>
       <div class="toolbar">
         <button id="previewTextBtn" class="primary" type="button">预览</button>
         <button id="commitTextBtn" class="primary" type="button" disabled>确认导入</button>
@@ -458,6 +460,16 @@
       </div>
       <p class="muted">页面类型固定；可调整顺序、启用/停用、改标题。背景图槽位使用页面 key（如 <code>01-cover</code>），照片按 <code>学号-key.jpg</code> 批量上传。</p>
 
+      <form id="defaultJoinDateForm" class="card editor" novalidate>
+        <h3>默认入会日期</h3>
+        <label class="field-label" for="defaultJoinDateInput">日期</label>
+        <input id="defaultJoinDateInput" class="field select-narrow" type="date">
+        <p class="muted">02 页显示每位成员自己的实际入会日期；成员未填时回退到这里设置的默认日期。导入时入会日期留空也会自动使用这个日期。留空 = 不设置默认日期。</p>
+        <div class="toolbar">
+          <button class="primary" type="submit">保存默认日期</button>
+        </div>
+      </form>
+
       <form id="loginCopyForm" class="card editor" novalidate>
         <h3>登录页前言</h3>
         <label class="field-label" for="loginPrefaceInput">标题下方的前言（支持换行）</label>
@@ -491,6 +503,11 @@
       <label>背景音乐<input id="f_bgMusic" class="field" type="text" maxlength="64" placeholder="留空=找与学号同名"></label>
       <label>主题<select id="f_theme" class="field"></select></label>
     </div>
+    <div class="page-visibility-row">
+      <span class="field-label">页面显示</span>
+      <button id="f_pagesBtn" class="ghost" type="button">设置要隐藏的页面</button>
+      <span id="f_pagesSummary" class="muted">全部显示</span>
+    </div>
     <label>活动记录（用、分隔）<input id="f_activities" class="field" type="text" maxlength="2000" placeholder="迎新晚会、支教、校运会"></label>
     <div class="toolbar">
       <button id="fillActivitiesBtn" class="ghost" type="button">从两个活动回忆生成活动记录</button>
@@ -519,6 +536,24 @@
       <button id="editorCancel" class="ghost" type="button">取消</button>
     </div>
   </form>
+</div>
+
+<!-- 页面显示：勾选 = 对成员隐藏 -->
+<div id="pagesOverlay" class="overlay" hidden>
+  <div class="card editor">
+    <h2 id="pagesTitle">页面显示</h2>
+    <p id="pagesSummary" class="muted"></p>
+    <p class="muted">勾选表示对该成员隐藏此页；新页面默认显示。全局已停用的页面本来就所有人看不到。</p>
+    <div class="toolbar">
+      <button id="pagesShowAllBtn" class="ghost" type="button">全部显示</button>
+    </div>
+    <div id="pagesGrid" class="pages-grid"></div>
+    <p id="pagesMessage" class="msg error" hidden></p>
+    <div class="toolbar">
+      <button id="pagesConfirmBtn" class="primary" type="button">确定</button>
+      <button id="pagesCancelBtn" class="ghost" type="button">取消</button>
+    </div>
+  </div>
 </div>
 
 <!-- 预览报告 -->
@@ -674,10 +709,11 @@
     <div id="p_storyRows" hidden>
       <label>小标题<input id="p_storyKicker" class="field" type="text" maxlength="40" placeholder="如：共同的起点"></label>
       <label>页面标题<input id="p_storyTitle" class="field" type="text" maxlength="60" placeholder="如：还记得那一天吗"></label>
-      <label>日期<input id="p_storyDate" class="field" type="text" maxlength="30" placeholder="可留空；如 2026年9月14日"></label>
+      <label id="p_storyDateRow">日期<input id="p_storyDate" class="field" type="text" maxlength="30" placeholder="可留空；如 2026 年 9 月 14 日"></label>
+      <p id="p_storyDateNote" class="muted" hidden>02-story-start 的日期由每位成员的实际入会日期控制；成员未填时使用「默认入会日期」。正文旧日期会自动替换，也可以使用 {{joinDate}} / {{defaultJoinDate}}。</p>
       <label>正文段落（段落之间空一行）<textarea id="p_storyParagraphs" class="field" rows="6" maxlength="2000"></textarea></label>
       <label>页脚<input id="p_storyFooter" class="field" type="text" maxlength="160" placeholder="如：北京大学学生会{{reportTerm}}回顾"></label>
-      <p class="muted">页面文案支持 {{reportTerm}} / {{reportYear}} 占位符；默认排版使用这些占位符时，修改此处文案会同步到主题排版。</p>
+      <p class="muted">页面文案支持 {{reportTerm}} / {{reportYear}} / {{joinDate}} / {{defaultJoinDate}} 占位符；默认排版使用这些占位符时，修改此处文案会同步到主题排版。</p>
     </div>
     <p id="pageFormMessage" class="msg error" hidden></p>
     <div class="toolbar">

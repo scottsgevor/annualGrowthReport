@@ -38,9 +38,16 @@ const PLACEHOLDER_KEYS = [
   'reportYear', 'reportTerm', 'activities', 'activity1Name', 'activity1Date', 'activity1Work',
   'activity2Name', 'activity2Date', 'activity2Work', 'partnerCount', 'partnerLine', 'partnerCaption',
   'keyword', 'keywordReason', 'storyKicker', 'storyTitle', 'storyDate', 'storyBody', 'storyFooter',
+  'defaultJoinDate', 'joinDate',
 ];
 const NUMERIC_PLACEHOLDERS = new Set(['joinDays', 'volunteerHours', 'activityCount', 'partnerCount']);
 const PAGE_TYPES = new Set(['cover', 'stat', 'activities', 'memory', 'partners', 'keyword', 'message', 'story']);
+
+function spaceDigitChinese(value) {
+  return String(value ?? '')
+    .replace(/(\d)(?=[\u4e00-\u9fff])/g, '$1 ')
+    .replace(/([\u4e00-\u9fff])(?=\d)/g, '$1 ');
+}
 
 let swiper = null;
 let reportData = null;
@@ -361,14 +368,17 @@ function pageTemplate(page) {
 }
 
 function substituteStoryText(text, data) {
-  return String(text || '').replace(/\{\{\s*(reportTerm|reportYear)\s*\}\}/g, (_, key) => (
-    data && data[key] !== undefined && data[key] !== null ? String(data[key]) : ''
-  ));
+  const result = String(text || '').replace(/\{\{\s*(reportTerm|reportYear|defaultJoinDate|joinDate)\s*\}\}/g, (_, key) => {
+    if (key === 'defaultJoinDate') return data && data.defaultJoinDateText ? String(data.defaultJoinDateText) : '';
+    if (key === 'joinDate') return data && data.joinDateText ? String(data.joinDateText) : '';
+    return data && data[key] !== undefined && data[key] !== null ? String(data[key]) : '';
+  });
+  return spaceDigitChinese(result);
 }
 
 function storyFields(page, data) {
   const config = page && page.config ? page.config : {};
-  const title = substituteStoryText(config.title, data) || String((page && page.title) || '').split('｜').pop();
+  const title = substituteStoryText(config.title, data) || spaceDigitChinese(String((page && page.title) || '').split('｜').pop());
   const paragraphs = Array.isArray(config.paragraphs) ? config.paragraphs : [];
   return {
     storyKicker: substituteStoryText(config.kicker, data),
@@ -578,9 +588,13 @@ function layoutFontFamily(ref, theme) {
 }
 
 function substituteLayoutText(text, data) {
-  return String(text || '').replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, key) => {
+  const result = String(text || '').replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, key) => {
     if (!PLACEHOLDER_KEYS.includes(key)) return '';
-    const value = data ? data[key] : '';
+    const value = key === 'defaultJoinDate'
+      ? (data && data.defaultJoinDateText)
+      : key === 'joinDate'
+        ? (data && data.joinDateText)
+        : (data ? data[key] : '');
     if (key === 'activities') {
       const names = Array.isArray(value) ? value.filter(Boolean) : (value ? [String(value)] : []);
       return names.length ? names.join('、') : '（活动记录待补充）';
@@ -591,6 +605,7 @@ function substituteLayoutText(text, data) {
     }
     return String(value);
   });
+  return spaceDigitChinese(result);
 }
 
 function layoutImageNode(element, src) {

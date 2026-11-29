@@ -19,7 +19,8 @@ db.exec(`
     partner TEXT,
     message TEXT,
     bg_dir TEXT,
-    bg_music TEXT
+    bg_music TEXT,
+    hidden_pages TEXT
   );
 
   CREATE TABLE IF NOT EXISTS sessions (
@@ -64,7 +65,7 @@ db.exec(`
 // CREATE TABLE IF NOT EXISTS 不会给已存在的表补字段，老库需要手动补列
 const studentColumns = db.prepare('PRAGMA table_info(students)').all().map(column => column.name);
 for (const column of [
-  'bg_dir', 'bg_music', 'join_date', 'theme',
+  'bg_dir', 'bg_music', 'join_date', 'theme', 'hidden_pages',
   'activities', 'activity1_name', 'activity1_date', 'activity1_work',
   'activity2_name', 'activity2_date', 'activity2_work', 'keyword', 'keyword_reason',
 ]) {
@@ -86,6 +87,7 @@ require('./lib/themes').ensureDefault(db);
 // 页面注册表与学期/归档年份：空库补默认 16 页；旧默认 8 页由 pages.migrateStoryPages 迁移
 require('./lib/pages').seed(db);
 require('./lib/pages').migrateStoryPages(db);
+require('./lib/pages').ensureDefaultJoinDate(db);
 // 一次性把早前生成的默认排版模板垂直居中（只动与旧模板完全一致的页面）
 require('./lib/layout-migrate').migrateDefaultLayouts(db);
 

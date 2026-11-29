@@ -29,7 +29,10 @@ function importFile(file) {
   const missing = records.missingHeaders(rows);
   if (missing.length > 0) throw new Error(`缺少必需的列：${missing.join('、')}`);
 
-  const plan = records.planRecords(db, rows);
+  const plan = records.planRecords(db, rows, {
+    strictHiddenPages: true,
+    defaultJoinDate: require('../lib/pages').getDefaultJoinDate(db),
+  });
   const result = records.applyRecords(db, plan.items);
 
   console.log(`导入完成：成功 ${result.imported} 条，跳过 ${result.skipped.length} 条`);

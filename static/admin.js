@@ -29,7 +29,11 @@ const state = {
   reportYear: '',
   reportSeason: '',
   reportTerm: '',
+  defaultJoinDate: '',
+  defaultJoinDateText: '',
   editingPageKey: null,
+  editorHidden: new Set(),
+  pageDialog: null,
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -44,6 +48,31 @@ function storyPageKeyList() {
   const meta = state.meta || {};
   if (Array.isArray(meta.storyPageKeys) && meta.storyPageKeys.length > 0) return meta.storyPageKeys;
   return (meta.pages || []).filter(page => page.enabled && page.type === 'story').map(page => page.key);
+}
+
+function visibilityPages() {
+  return ((state.meta && state.meta.pages) || []).slice().sort((a, b) => a.position - b.position);
+}
+
+function orderedHiddenKeys(keys) {
+  const wanted = new Set(keys || []);
+  return visibilityPages().map(page => page.key).filter(key => wanted.has(key));
+}
+
+function hiddenPagesLabel(keys) {
+  const list = orderedHiddenKeys(keys);
+  return list.length === 0 ? '全部显示' : `隐藏 ${list.length} 页：${list.join('、')}`;
+}
+
+function joinDateText(value) {
+  const matched = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+  return matched ? `${matched[1]}年${Number(matched[2])}月${Number(matched[3])}日` : '';
+}
+
+function spaceDigitChinese(value) {
+  return String(value ?? '')
+    .replace(/(\d)(?=[\u4e00-\u9fff])/g, '$1 ')
+    .replace(/([\u4e00-\u9fff])(?=\d)/g, '$1 ');
 }
 
 function el(tag, className, text) {
@@ -245,9 +274,12 @@ async function enterPanel() {
     state.reportYear = state.meta.reportYear || '';
     state.reportTerm = state.meta.reportTerm || '';
     state.reportSeason = state.meta.reportSeason || 'fall';
+    state.defaultJoinDate = state.meta.defaultJoinDate || '';
+    state.defaultJoinDateText = state.meta.defaultJoinDateText || '';
     if (!state.meta.pageKeys.includes(state.layoutPageKey)) state.layoutPageKey = state.meta.pageKeys[0] || '';
     $('#reportYearInput').value = state.reportYear;
     $('#reportSeason').value = state.reportSeason;
+    $('#defaultJoinDateInput').value = state.defaultJoinDate;
     $('#archiveYear').value = state.reportYear || new Date().getFullYear();
     $('#archiveSeason').value = state.reportSeason;
     $('#loginPrefaceInput').value = (state.meta.loginCopy && state.meta.loginCopy.preface) || '';
@@ -388,6 +420,12 @@ function renderStudents() {
       const theme = themeById(item.theme);
       tags.append(el('span', 'tag', `主题：${theme ? theme.name : item.theme}`));
     }
+    if (Array.isArray(item.hiddenPages) && item.hiddenPages.length > 0) {
+      const tag = el('button', 'tag tag-button', `隐藏 ${item.hiddenPages.length} 页`);
+      tag.type = 'button';
+      tag.addEventListener('click', () => openPagesDialog('single', { item }));
+      tags.append(tag);
+    }
     if (tags.childElementCount > 0) main.append(tags);
 
     const head = el('div', 'row-head');
@@ -396,6 +434,7 @@ function renderStudents() {
 
     const actions = el('div', 'row-actions');
     actions.append(button('编辑', 'ghost', () => openEditor(item)));
+    actions.append(button('页面', 'ghost', () => openPagesDialog('single', { item })));
     actions.append(button('媒体', 'ghost', () => {
       selectTab('media');
       $('#mediaStudent').value = item.studentId;
@@ -662,6 +701,8 @@ function openEditor(item) {
   $('#f_bgDir').value = item ? item.bgDir || '' : '';
   $('#f_bgMusic').value = item ? item.bgMusic || '' : '';
   $('#f_theme').value = item && item.theme ? item.theme : '';
+  state.editorHidden = new Set(orderedHiddenKeys(item ? item.hiddenPages : []));
+  updateEditorPagesSummary();
   const message = $('#editorMessage');
   message.hidden = true;
   message.textContent = '';
@@ -674,6 +715,135 @@ function closeEditor() {
 }
 
 $('#editorCancel').addEventListener('click', closeEditor);
+
+/* ---------- 成员级页面显示 ---------- */
+
+function updateEditorPagesSummary() {
+  const summary = $('#f_pagesSummary');
+  if (summary) summary.textContent = hiddenPagesLabel([...state.editorHidden]);
+}
+
+function renderPagesGrid(hidden) {
+  const grid = $('#pagesGrid');
+  grid.textContent = '';
+  for (const page of visibilityPages()) {
+    const label = el('label', 'pages-item');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = page.key;
+    input.checked = hidden.has(page.key);
+    const text = el('span', 'pages-item-text');
+    text.append(el('strong', null, `${page.position}. ${page.title}`));
+    const meta = [
+      page.key,
+      page.type === 'story' ? '统一页' : '个人页',
+      page.enabled ? '' : '全局已停用',
+    ].filter(Boolean).join(' · ');
+    text.append(el('span', 'muted', meta));
+    label.append(input, text);
+    grid.append(label);
+  }
+}
+
+function openPagesDialog(mode, options = {}) {
+  const item = options.item || null;
+  const hidden = mode === 'editor'
+    ? [...state.editorHidden]
+    : mode === 'single' && item ? item.hiddenPages || [] : [];
+  state.pageDialog = {
+    mode,
+    item,
+    studentIds: options.studentIds || (item ? [item.studentId] : []),
+    hidden: new Set(hidden),
+  };
+  $('#pagesTitle').textContent = mode === 'batch' ? '批量页面显示' : '页面显示';
+  $('#pagesSummary').textContent = mode === 'editor'
+    ? `${state.editing ? `${state.editing.name}（${state.editing.studentId}）` : '新成员'}：确认后随成员一起保存`
+    : mode === 'single'
+      ? `${item.name}（${item.studentId}）：${hiddenPagesLabel(item.hiddenPages || [])}`
+      : `将统一设置已勾选的 ${state.selected.size} 位成员`;
+  renderPagesGrid(state.pageDialog.hidden);
+  $('#pagesMessage').hidden = true;
+  $('#pagesOverlay').hidden = false;
+}
+
+function closePagesDialog() {
+  $('#pagesOverlay').hidden = true;
+  state.pageDialog = null;
+}
+
+function checkedPageKeys() {
+  return [...document.querySelectorAll('#pagesGrid input:checked')].map(input => input.value);
+}
+
+$('#f_pagesBtn').addEventListener('click', () => openPagesDialog('editor'));
+$('#batchPagesBtn').addEventListener('click', () => {
+  if (state.selected.size === 0) return toast('请先勾选成员', { type: 'info' });
+  openPagesDialog('batch', { studentIds: [...state.selected] });
+});
+$('#pagesCancelBtn').addEventListener('click', closePagesDialog);
+$('#pagesShowAllBtn').addEventListener('click', () => {
+  for (const input of document.querySelectorAll('#pagesGrid input')) input.checked = false;
+});
+$('#pagesConfirmBtn').addEventListener('click', async () => {
+  const dialog = state.pageDialog;
+  if (!dialog) return;
+  const hidden = orderedHiddenKeys(checkedPageKeys());
+  const enabled = visibilityPages().filter(page => page.enabled);
+  if (enabled.length > 0 && enabled.every(page => hidden.includes(page.key))) {
+    const message = $('#pagesMessage');
+    message.textContent = '至少保留一个启用页可见，否则报告会没有内容';
+    message.hidden = false;
+    return;
+  }
+
+  if (dialog.mode === 'editor') {
+    state.editorHidden = new Set(hidden);
+    updateEditorPagesSummary();
+    closePagesDialog();
+    return;
+  }
+
+  const shown = hidden.length > 0 ? `隐藏 ${hidden.length} 页（${hidden.join('、')}）` : '显示全部页面';
+  const target = dialog.mode === 'single'
+    ? `${dialog.item.name}（${dialog.item.studentId}）`
+    : `已勾选的 ${dialog.studentIds.length} 位成员`;
+  if (!await confirmDialog(`确定把 ${target} 设为「${shown}」吗？`, { title: '页面显示' })) return;
+
+  const button = $('#pagesConfirmBtn');
+  button.disabled = true;
+  try {
+    if (dialog.mode === 'single') {
+      const result = await request(`/students/${encodeURIComponent(dialog.studentIds[0])}`, {
+        method: 'PUT',
+        body: { hiddenPages: hidden },
+      });
+      closePagesDialog();
+      await loadStudents();
+      toast(result.changed.length > 0 ? `已保存：${result.changed.join('、')}` : '没有任何改动', {
+        ...(result.changed.length > 0 ? undoToast(result.undo) : { type: 'info' }),
+      });
+    } else {
+      const result = await request('/students/batch', {
+        method: 'POST',
+        body: { studentIds: dialog.studentIds, set: { hiddenPages: hidden } },
+      });
+      closePagesDialog();
+      clearSelection();
+      await loadStudents();
+      const skipped = result.skipped || [];
+      toast(`已为 ${result.updated} 位成员设置页面显示${skipped.length > 0 ? `，${skipped.length} 位跳过：${skipped[0].message}` : ''}`,
+        undoToast(result.undo));
+    }
+  } catch (error) {
+    if (error.status === 401) return showLogin('登录已过期，请重新登录');
+    const message = $('#pagesMessage');
+    message.textContent = error.message;
+    message.hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+});
 
 $('#fillActivitiesBtn').addEventListener('click', () => {
   const names = [...new Set([
@@ -718,6 +888,7 @@ $('#editorForm').addEventListener('submit', async (event) => {
     message: $('#f_message').value,
     bgDir: $('#f_bgDir').value.trim(),
     bgMusic: $('#f_bgMusic').value.trim(),
+    hiddenPages: [...state.editorHidden],
     theme: $('#f_theme').value,
   };
 
@@ -733,7 +904,10 @@ $('#editorForm').addEventListener('submit', async (event) => {
       for (const [key, value] of Object.entries(payload)) {
         if (key === 'studentId') continue;
         const original = before[key] === undefined || before[key] === null ? '' : String(before[key]);
-        if (String(value) !== original) changed[key] = value;
+        const same = Array.isArray(value)
+          ? JSON.stringify(orderedHiddenKeys(value)) === JSON.stringify(orderedHiddenKeys(before[key]))
+          : String(value) === original;
+        if (!same) changed[key] = value;
       }
       delete changed.studentId;
       const result = await request(`/students/${encodeURIComponent(before.studentId)}`, { method: 'PUT', body: changed });
@@ -812,14 +986,15 @@ async function previewReport(item) {
       ['背景图目录', data.bgDir || '（未指定，用学号目录）'],
       ['背景音乐', data.bgMusic || '（未指定，找与学号同名）'],
       ['主题', themeLabel],
-      ['页面数', `${Array.isArray(data.pages) ? data.pages.length : 0} 页`],
+      ['页面数', `${Array.isArray(data.pages) ? data.pages.length : 0} 页${Array.isArray(data.hiddenPageKeys) && data.hiddenPageKeys.length > 0 ? `（隐藏 ${data.hiddenPageKeys.length} 页：${data.hiddenPageKeys.join('、')}）` : ''}`],
     ]) {
       body.append(el('div', 'muted', `${label}：${value ?? '-'}`));
     }
     body.append(el('div', 'muted', '—— 实际会加载的资源 ——'));
     const themeLayout = (data.theme && data.theme.layout) || {};
-    for (const page of state.meta.pages || []) {
-      if (!page.enabled) continue;
+    const visiblePages = Array.isArray(data.pages) ? data.pages : [];
+    if (visiblePages.length === 0) body.append(el('div', 'muted', '（本报告没有可见页面）'));
+    for (const page of visiblePages) {
       const url = data.backgrounds[page.key];
       const layout = themeLayout[page.key];
       const slotCount = layout ? (layout.elements || []).filter(element => element.type === 'extra').length : 0;
@@ -2685,6 +2860,7 @@ const LAYOUT_PLACEHOLDERS = [
   'reportYear', 'reportTerm', 'activities', 'activity1Name', 'activity1Date', 'activity1Work',
   'activity2Name', 'activity2Date', 'activity2Work', 'partnerCount', 'partnerLine', 'partnerCaption',
   'keyword', 'keywordReason', 'storyKicker', 'storyTitle', 'storyDate', 'storyBody', 'storyFooter',
+  'defaultJoinDate', 'joinDate',
 ];
 const LAYOUT_NUMERIC = new Set(['joinDays', 'volunteerHours', 'activityCount', 'partnerCount']);
 const LAYOUT_FALLBACK_SAMPLE = {
@@ -2694,7 +2870,7 @@ const LAYOUT_FALLBACK_SAMPLE = {
   activity2Name: '支教', activity2Date: '2026-07-15', activity2Work: '课程设计',
   partnerCount: 12, partnerLine: '这一学期，你与 12 位伙伴并肩同行。', partnerCaption: '这一学期，你与伙伴并肩同行。',
   keyword: '现场定心丸', keywordReason: '每次活动都能稳住场面', message: '愿你保持热爱，继续向前。',
-  reportYear: String(new Date().getFullYear()), reportTerm: '2026年秋季学期',
+  reportYear: String(new Date().getFullYear()), reportTerm: '2026 年秋季学期',
 };
 // 成员数据为空时的兜底，与成员端默认版式保持一致
 const LAYOUT_FALLBACK_TEXT = {
@@ -2735,7 +2911,11 @@ function selectedLayoutElement() {
 function layoutSubstitute(text, sample) {
   return String(text || '').replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, key) => {
     if (!LAYOUT_PLACEHOLDERS.includes(key)) return '';
-    const value = sample ? sample[key] : '';
+    const value = key === 'defaultJoinDate'
+      ? (sample && sample.defaultJoinDateText)
+      : key === 'joinDate'
+        ? (sample && sample.joinDateText)
+        : (sample ? sample[key] : '');
     if (key === 'activities') {
       const names = Array.isArray(value) ? value.filter(Boolean) : (value ? [String(value)] : []);
       return names.length ? names.join('、') : '（活动记录待补充）';
@@ -2754,14 +2934,33 @@ function layoutSample() {
   const story = page && page.type === 'story' ? (page.config || {}) : null;
   const term = (data && data.reportTerm) || state.reportTerm || '';
   const year = (data && data.reportYear) || state.reportYear || '';
-  const fill = (text) => String(text || '').replace(/\{\{\s*(reportTerm|reportYear)\s*\}\}/g, (_, key) => (key === 'reportTerm' ? term : year));
-  const storySample = story ? {
-    storyKicker: fill(story.kicker),
-    storyTitle: fill(story.title || (page.title || '').split('｜').pop()),
-    storyDate: fill(story.date),
-    storyBody: Array.isArray(story.paragraphs) ? story.paragraphs.map(fill).join('\n\n') : '',
-    storyFooter: fill(story.footer),
-  } : {};
+  const defaultText = (data && data.defaultJoinDateText) || state.defaultJoinDateText || '';
+  const actualJoinText = (data && data.joinDateText) || defaultText;
+  const fill = (text) => String(text || '').replace(/\{\{\s*(reportTerm|reportYear|defaultJoinDate|joinDate)\s*\}\}/g, (_, key) => {
+    if (key === 'defaultJoinDate') return defaultText;
+    if (key === 'joinDate') return actualJoinText;
+    return key === 'reportTerm' ? term : year;
+  });
+  let storySample = { defaultJoinDateText: defaultText, joinDateText: actualJoinText };
+  if (story) {
+    const oldDate = String(story.date || '');
+    const oldTexts = [...new Set([oldDate, joinDateText(oldDate)].filter(Boolean))];
+    const applyFixedDate = page.key === '02-story-start' && actualJoinText;
+    const withDate = (text) => {
+      let value = String(text || '');
+      if (applyFixedDate) value = oldTexts.reduce((current, old) => current.split(old).join(actualJoinText), value);
+      return spaceDigitChinese(fill(value));
+    };
+    storySample = {
+      storyKicker: withDate(story.kicker),
+      storyTitle: withDate(story.title || (page.title || '').split('｜').pop()),
+      storyDate: applyFixedDate ? actualJoinText : spaceDigitChinese(fill(story.date)),
+      storyBody: Array.isArray(story.paragraphs) ? story.paragraphs.map(withDate).join('\n\n') : '',
+      storyFooter: withDate(story.footer),
+      defaultJoinDateText: defaultText,
+      joinDateText: actualJoinText,
+    };
+  }
   if (!data) return { ...LAYOUT_FALLBACK_SAMPLE, ...storySample };
   return {
     ...storySample,
@@ -3509,6 +3708,9 @@ function syncPageConfigRows() {
   $('#p_statRow').hidden = type !== 'stat';
   $('#p_memoryRow').hidden = type !== 'memory';
   $('#p_storyRows').hidden = type !== 'story';
+  const fixedDate = type === 'story' && state.editingPageKey === '02-story-start';
+  $('#p_storyDateRow').hidden = fixedDate;
+  $('#p_storyDateNote').hidden = !fixedDate;
 }
 
 function openPageEditor(page) {
@@ -3540,8 +3742,11 @@ async function refreshAfterPages() {
   state.reportYear = state.meta.reportYear || '';
   state.reportTerm = state.meta.reportTerm || '';
   state.reportSeason = state.meta.reportSeason || 'fall';
+  state.defaultJoinDate = state.meta.defaultJoinDate || '';
+  state.defaultJoinDateText = state.meta.defaultJoinDateText || '';
   $('#reportYearInput').value = state.reportYear;
   $('#reportSeason').value = state.reportSeason;
+  $('#defaultJoinDateInput').value = state.defaultJoinDate;
   $('#archiveYear').value = state.reportYear;
   $('#archiveSeason').value = state.reportSeason;
   const memberKeys = memberPageKeyList();
@@ -3559,7 +3764,7 @@ async function refreshAfterPages() {
   }
   if (state.media) await loadMedia();
   await loadExtras();
-  renderPreviewStudentSelect();
+  await loadStudents();
 }
 
 async function togglePage(page, enabled) {
@@ -3635,6 +3840,23 @@ $('#saveTermBtn').addEventListener('click', async () => {
     $('#archiveYear').value = state.reportYear;
     $('#archiveSeason').value = state.reportSeason;
     toast('学期已更新');
+  } catch (error) {
+    if (error.status === 401) return showLogin('登录已过期，请重新登录');
+    showError(error);
+  }
+});
+$('#defaultJoinDateForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try {
+    const data = await request('/settings', {
+      method: 'PUT',
+      body: { defaultJoinDate: $('#defaultJoinDateInput').value },
+    });
+    state.defaultJoinDate = data.defaultJoinDate || '';
+    state.defaultJoinDateText = data.defaultJoinDateText || '';
+    $('#defaultJoinDateInput').value = state.defaultJoinDate;
+    if (isLayoutMode()) renderLayoutEditor();
+    toast(state.defaultJoinDateText ? `默认入会日期已设为 ${state.defaultJoinDateText}` : '已清除默认入会日期');
   } catch (error) {
     if (error.status === 401) return showLogin('登录已过期，请重新登录');
     showError(error);

@@ -247,6 +247,42 @@ main { padding: 12px 16px 60px; }
   color: var(--accent);
   font-size: 12px;
 }
+.tag-button {
+  border: 1px solid transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.tag-button:hover { border-color: currentColor; }
+
+.page-visibility-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+}
+#f_pagesSummary { font-size: 12px; word-break: break-all; }
+.pages-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.pages-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+.pages-item input { margin-top: 2px; }
+.pages-item-text { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.pages-item-text .muted { font-size: 12px; }
 
 /* ---------- 勾选后的批量操作条 ---------- */
 

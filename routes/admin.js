@@ -46,10 +46,11 @@ const FIELD_TO_HEADER = {
   message: '部长寄语',
   bgDir: '背景图目录',
   bgMusic: '背景音乐',
+  hiddenPages: '隐藏页面',
   theme: '主题',
 };
 
-function toStudentDto(row) {
+function toStudentDto(row, pageKeys) {
   return {
     studentId: row.student_id,
     name: row.name,
@@ -71,6 +72,7 @@ function toStudentDto(row) {
     message: row.message,
     bgDir: row.bg_dir,
     bgMusic: row.bg_music,
+    hiddenPages: records.hiddenPagesFromRow(row, pageKeys),
     theme: row.theme,
   };
 }
@@ -204,6 +206,8 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
         pages.getSetting(db, 'report_year', String(new Date().getFullYear())),
         pages.normalizeSeason(pages.getSetting(db, 'report_season', '')) || pages.defaultReportSeason()
       ),
+      defaultJoinDate: pages.getDefaultJoinDate(db),
+      defaultJoinDateText: pages.formatJoinDateText(pages.getDefaultJoinDate(db)),
       loginCopy: loginCopy.getLoginCopy(db),
       legacyPageKeys: [...new Set(Object.values(media.BACKGROUND_ALIASES).flat())],
       limits: { image: KIND_LIMITS.image, music: KIND_LIMITS.music, font: KIND_LIMITS.font, rows: records.MAX_ROWS },
@@ -235,6 +239,8 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
         pages.getSetting(db, 'report_year', String(new Date().getFullYear())),
         pages.normalizeSeason(pages.getSetting(db, 'report_season', '')) || pages.defaultReportSeason()
       ),
+      defaultJoinDate: pages.getDefaultJoinDate(db),
+      defaultJoinDateText: pages.formatJoinDateText(pages.getDefaultJoinDate(db)),
     });
   });
 
@@ -254,6 +260,11 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
   router.delete('/pages/:key', requireAdmin, (req, res) => {
     const result = pages.deletePage(db, req.params.key);
     if (result.error === 'not_found') return res.status(404).json({ error: '页面不存在' });
+    try {
+      records.dropHiddenPageKeys(db, [req.params.key]);
+    } catch (error) {
+      console.error('[pages] 清理成员隐藏页面失败', error);
+    }
     res.json({ success: true });
   });
 
@@ -282,7 +293,10 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     const hasSeason = Object.prototype.hasOwnProperty.call(body, 'reportSeason');
     const hasTerm = Object.prototype.hasOwnProperty.call(body, 'reportTerm');
     const hasPreface = Object.prototype.hasOwnProperty.call(body, 'loginPreface');
-    if (!hasYear && !hasSeason && !hasTerm && !hasPreface) return res.status(400).json({ error: '没有要保存的设置' });
+    const hasDefaultJoinDate = Object.prototype.hasOwnProperty.call(body, 'defaultJoinDate');
+    if (!hasYear && !hasSeason && !hasTerm && !hasPreface && !hasDefaultJoinDate) {
+      return res.status(400).json({ error: '没有要保存的设置' });
+    }
 
     const result = {};
     if (hasYear || hasSeason || hasTerm) {
@@ -309,6 +323,13 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       const saved = loginCopy.setPreface(db, body.loginPreface);
       if (saved.error) return res.status(400).json({ error: saved.error });
       result.loginPreface = saved.preface;
+    }
+    if (hasDefaultJoinDate) {
+      const checked = pages.normalizeDefaultJoinDate(body.defaultJoinDate);
+      if (checked.error) return res.status(400).json({ error: checked.error });
+      pages.setSetting(db, pages.DEFAULT_JOIN_DATE_KEY, checked.value);
+      result.defaultJoinDate = checked.value;
+      result.defaultJoinDateText = pages.formatJoinDateText(checked.value);
     }
     res.json(result);
   });
@@ -405,7 +426,8 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       ? countSearchStudents.get(keyword, keyword).total
       : countStudents.get().total;
 
-    res.json({ total, items: rows.map(toStudentDto) });
+    const pageKeys = records.pageKeyOrder(db);
+    res.json({ total, items: rows.map(row => toStudentDto(row, pageKeys)) });
   });
 
   // 单条新增与编辑都走 records 的同一套规则（字段校验、upsert）
@@ -420,7 +442,7 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
   router.post('/students', requireAdmin, jsonBody, (req, res, next) => {
     try {
       const body = req.body || {};
-      const plan = records.planRecords(db, [planSingle(body.studentId, body)]);
+      const plan = records.planRecords(db, [planSingle(body.studentId, body)], { strictHiddenPages: true });
       const item = plan.items[0];
       if (item.error) return res.status(400).json({ error: item.error });
       if (item.action !== 'insert') return res.status(409).json({ error: '该学号已存在，请改用编辑' });
@@ -466,7 +488,7 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
         if (Object.prototype.hasOwnProperty.call(body, key)) merged[key] = body[key];
       }
 
-      const plan = records.planRecords(db, [planSingle(merged.studentId, merged)]);
+      const plan = records.planRecords(db, [planSingle(merged.studentId, merged)], { strictHiddenPages: true });
       const item = plan.items[0];
       if (item.error) return res.status(400).json({ error: item.error });
       if (item.action === 'unchanged') return res.json({ success: true, changed: [] });
@@ -510,7 +532,7 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     'department', 'joinDate', 'volunteerHours', 'activityCount',
     'activities', 'activity1Name', 'activity1Date', 'activity1Work',
     'activity2Name', 'activity2Date', 'activity2Work',
-    'partnerCount', 'keyword', 'keywordReason', 'message', 'bgDir', 'bgMusic', 'theme',
+    'partnerCount', 'keyword', 'keywordReason', 'message', 'bgDir', 'bgMusic', 'hiddenPages', 'theme',
   ];
 
   function readBatchIds(body) {
@@ -544,13 +566,14 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
 
       const items = [];
       const skipped = [];
+      const pageKeys = records.pageKeyOrder(db);
       for (const studentId of ids) {
         const existing = findStudent.get(studentId);
         if (!existing) {
           skipped.push({ studentId, message: '成员不存在' });
           continue;
         }
-        const merged = toStudentDto(existing);
+        const merged = toStudentDto(existing, pageKeys);
 
         if (autoActivities) {
           const names = [merged.activity1Name, merged.activity2Name]
@@ -564,8 +587,9 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
         }
 
         for (const key of fields) merged[key] = set[key];
+        if (!fields.includes('hiddenPages')) delete merged.hiddenPages;
 
-        const plan = records.planRecords(db, [planSingle(merged.studentId, merged)]);
+        const plan = records.planRecords(db, [planSingle(merged.studentId, merged)], { strictHiddenPages: true });
         const item = plan.items[0];
         if (item.error) {
           skipped.push({ studentId, message: item.error });
@@ -752,7 +776,7 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     const replace = Boolean(req.body.replace);
     const { rows, errors } = records.parseText(req.body.text);
     if (rows.length === 0) return res.status(400).json({ error: errors.length ? '解析失败' : '没有可导入的内容', parseErrors: errors });
-    const plan = records.planRecords(db, rows);
+    const plan = records.planRecords(db, rows, { strictHiddenPages: true, defaultJoinDate: pages.getDefaultJoinDate(db) });
     res.json(buildPreview(plan, { parseErrors: errors, replace: replaceSummary(plan, replace, errors) }));
   });
 
@@ -763,7 +787,7 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       const { rows, errors } = records.parseText(req.body.text);
       if (rows.length === 0) return res.status(400).json({ error: '没有可导入的内容', parseErrors: errors });
 
-      const plan = records.planRecords(db, rows);
+      const plan = records.planRecords(db, rows, { strictHiddenPages: true, defaultJoinDate: pages.getDefaultJoinDate(db) });
       const applied = applyReplaceImport(plan, errors, replace);
       res.json({
         success: true,
@@ -808,7 +832,7 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     const parsed = readExcel(req, res);
     if (!parsed) return;
     const replace = String(req.query.replace || '') === '1';
-    const plan = records.planRecords(db, parsed.rows);
+    const plan = records.planRecords(db, parsed.rows, { strictHiddenPages: true, defaultJoinDate: pages.getDefaultJoinDate(db) });
     res.json(buildPreview(plan, { sheetName: parsed.sheetName, replace: replaceSummary(plan, replace, []) }));
   });
 
@@ -817,7 +841,7 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       const parsed = readExcel(req, res);
       if (!parsed) return;
       const replace = String(req.query.replace || '') === '1';
-      const plan = records.planRecords(db, parsed.rows);
+      const plan = records.planRecords(db, parsed.rows, { strictHiddenPages: true, defaultJoinDate: pages.getDefaultJoinDate(db) });
       const applied = applyReplaceImport(plan, [], replace);
       res.json({
         success: true,
