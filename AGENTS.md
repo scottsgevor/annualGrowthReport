@@ -29,7 +29,7 @@ admins(username PK, password_hash, created_at, password_changed_at, last_login_a
 - `settings.login_preface` 存登录页前言（纯文本，最多 500 字，`\n` 保留换行）；未设置时用 `lib/login-copy.js` 的默认文案，存空串表示登录页不显示前言。
 - `settings.default_join_date` 存默认入会日期（`YYYY-MM-DD`，空串=未设置）；老库启动时从 `02-story-start` 原日期自动折算初始化。02 页显示每位成员的 `join_date`（实际入会日期），成员未填时回退到该默认日期并替换正文旧日期；Excel/文本导入入会日期留空时用它回填。
 - 统一文案页（story）的 `pages.config` 形状：`{kicker, title, date, paragraphs:[], footer}`；正文最多 8 段、单段 400 字、总长 2000 字；占位符支持 `{{reportTerm}}`/`{{reportYear}}`/`{{defaultJoinDate}}`。
-- 主题配置形状：`{ base:{...}, fonts:{display,body}, motion:{notes,ambient}, pages:{[pageKey]:{...}}, layout:{[pageKey]:{elements:[...]}} }`；页面 key 不再硬编码，校验只检查形状（`/^[A-Za-z0-9_-]{1,40}$/`），由 `lib/themes.js` 负责。
+- 主题配置形状：`{ base:{text,accent,accent2,scrim,scrimColor,pillBg,pillBorder,pillText}, fonts:{display,body}, motion:{notes,ambient}, pages:{[pageKey]:{...}}, layout:{[pageKey]:{elements:[...]}} }`；页面 key 不再硬编码，校验只检查形状（`/^[A-Za-z0-9_-]{1,40}$/`），由 `lib/themes.js` 负责。`base.text` 写入 `--text/--text-rgb` 并派生 dim/faint，同时作为大数字渐变起点；`base.pillBg`/`pillBorder`/`pillText` 分别写入 `--pill-bg-rgb`/`--pill-border-rgb`/`--pill-text-rgb`，控制活动胶囊的背景/描边/文字（旧单色 `pill` 会兼容映射为三者）；排版里颜色仍为默认 `#f4f7ff` 的文字跟随 `base.text`。
 
 ## 3. 成员端接口与行为（`server.js`）
 
@@ -180,7 +180,7 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 ## 9. 验证清单
 
 - 旧库启动：补列、`themes`/16 页 `pages`/`settings` seed、旧 8 页 key/素材/主题排版迁移；旧主题不报 400。
-- 接口：`POST /api/login` 需姓名+学号，旧密码字段返回 400，`/api/password` 为 404；`/api/report` 含 pages/新字段/backgrounds/music/theme，并按成员 `hidden_pages` 过滤且返回 `hiddenPageKeys`；页面注册表 CRUD/排序/启停/学期（年份+春秋季）/改 key（同步成员隐藏引用）；主题 CRUD、默认/复制、删除保护；`/themes/fonts` 不被 `:id` 吞；字体库上传（命名、woff magic、8MB、删除后使用它的主题回退）；音乐 10MB；请求体 >12MB 413。
+- 接口：`POST /api/login` 需姓名+学号，旧密码字段返回 400，`/api/password` 为 404；`/api/report` 含 pages/新字段/backgrounds/music/theme，并按成员 `hidden_pages` 过滤且返回 `hiddenPageKeys`；页面注册表 CRUD/排序/启停/学期（年份+春秋季）/改 key（同步成员隐藏引用）；主题 CRUD、默认/复制、删除保护（`base.text` 字体颜色归一化/校验/应用）；`/themes/fonts` 不被 `:id` 吞；字体库上传（命名、woff magic、8MB、删除后使用它的主题回退）；音乐 10MB；请求体 >12MB 413。
 - 成员隐藏页：单条/批量设置与撤销；全部隐藏启用页被拒绝；报告隐藏个人页/统一页后页数与附加图正确；删除页面清理引用、改 key 同步引用；旧 19/11 列导入保留原值、20 列表头映射、隐藏全页行报错；归档恢复保留设置。
 - 默认入会日期：老库启动从 02-story-start 日期初始化；页面页签保存/清空；02 页按成员实际入会日期显示、缺省回退默认日期并同步替换正文旧日期；Excel/文本入会日期留空回填；非法日期被拒绝。
 - 数据链路：赋主题 → 编辑 → 文本导入（20 列/旧 19 列/旧 11 列）→ Excel 导入 → 删除后撤销，主题与新字段不丢；导出再导入不丢；缺列继承生效。

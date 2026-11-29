@@ -2255,7 +2255,7 @@ $('#restoreCancelBtn').addEventListener('click', cancelRestore);
 
 const FALLBACK_FONT = 'system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
 const DEFAULT_THEME_CONFIG = {
-  base: { accent: '#7dd3fc', accent2: '#bcd6ff', scrim: 0.45, scrimColor: '#060a14' },
+  base: { text: '#f4f7ff', accent: '#7dd3fc', accent2: '#bcd6ff', scrim: 0.45, scrimColor: '#060a14', pillBg: '#f4f7ff', pillBorder: '#f4f7ff', pillText: '#f4f7ff' },
   fonts: { display: null, body: null },
   motion: { notes: true, ambient: true },
   pages: {},
@@ -2376,6 +2376,10 @@ function renderThemeEditor() {
   state.themeDraft = JSON.parse(JSON.stringify(theme.config));
   const config = state.themeDraft;
   $('#t_name').value = theme.name;
+  setColorInputs('text', config.base.text || '#f4f7ff');
+  setColorInputs('pillBg', config.base.pillBg || config.base.pill || '#f4f7ff');
+  setColorInputs('pillBorder', config.base.pillBorder || config.base.pill || '#f4f7ff');
+  setColorInputs('pillText', config.base.pillText || config.base.pill || '#f4f7ff');
   setColorInputs('accent', config.base.accent);
   setColorInputs('accent2', config.base.accent2);
   setColorInputs('scrimColor', config.base.scrimColor);
@@ -2404,7 +2408,7 @@ function setDraftColor(name, value) {
   updateThemePreview();
 }
 
-for (const name of ['accent', 'accent2', 'scrimColor']) {
+for (const name of ['text', 'pillBg', 'pillBorder', 'pillText', 'accent', 'accent2', 'scrimColor']) {
   $(`#t_${name}`).addEventListener('input', (event) => {
     $(`#t_${name}Hex`).value = event.target.value.toUpperCase();
     setDraftColor(name, event.target.value);
@@ -2442,6 +2446,9 @@ function renderPageFields() {
   const override = (state.themeDraft.pages || {})[$('#t_page').value] || {};
   $('#t_pageAccent').value = override.accent || '';
   $('#t_pageAccent2').value = override.accent2 || '';
+  $('#t_pagePillBg').value = override.pillBg || override.pill || '';
+  $('#t_pagePillBorder').value = override.pillBorder || override.pill || '';
+  $('#t_pagePillText').value = override.pillText || override.pill || '';
   $('#t_pageScrimColor').value = override.scrimColor || '';
   $('#t_pageScrim').value = typeof override.scrim === 'number' ? String(override.scrim) : '';
 }
@@ -2454,14 +2461,20 @@ $('#t_pageSave').addEventListener('click', () => {
   if (!key) return;
   const accent = $('#t_pageAccent').value.trim();
   const accent2 = $('#t_pageAccent2').value.trim();
+  const pillBg = $('#t_pagePillBg').value.trim();
+  const pillBorder = $('#t_pagePillBorder').value.trim();
+  const pillText = $('#t_pagePillText').value.trim();
   const scrimColor = $('#t_pageScrimColor').value.trim();
   const scrimRaw = $('#t_pageScrim').value.trim();
-  for (const value of [accent, accent2, scrimColor]) {
+  for (const value of [accent, accent2, pillBg, pillBorder, pillText, scrimColor]) {
     if (value && !/^#[0-9a-fA-F]{6}$/.test(value)) return showThemeMessage('页面颜色需为 #RRGGBB');
   }
   const override = {};
   if (accent) override.accent = accent.toLowerCase();
   if (accent2) override.accent2 = accent2.toLowerCase();
+  if (pillBg) override.pillBg = pillBg.toLowerCase();
+  if (pillBorder) override.pillBorder = pillBorder.toLowerCase();
+  if (pillText) override.pillText = pillText.toLowerCase();
   if (scrimColor) override.scrimColor = scrimColor.toLowerCase();
   if (scrimRaw !== '') {
     const scrim = Number(scrimRaw);
@@ -2505,6 +2518,9 @@ function renderPageOverrides() {
     const parts = [];
     if (override.accent) parts.push(`装饰 ${override.accent}`);
     if (override.accent2) parts.push(`数字 ${override.accent2}`);
+    if (override.pillBg) parts.push(`胶囊底色 ${override.pillBg}`);
+    if (override.pillBorder) parts.push(`胶囊边框 ${override.pillBorder}`);
+    if (override.pillText) parts.push(`胶囊文字 ${override.pillText}`);
     if (typeof override.scrim === 'number') parts.push(`压暗 ${override.scrim}`);
     if (override.scrimColor) parts.push(`压暗色 ${override.scrimColor}`);
     main.append(el('span', 'muted', parts.join(' · ') || '（空覆盖）'));
@@ -2657,10 +2673,31 @@ function hexToRgb(hex) {
   return `${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}`;
 }
 
+const PILL_DEFAULT_COLOR = '#f4f7ff';
+const PILL_SOFT_BG = 'rgba(244, 247, 255, 0.06)';
+const PILL_SOFT_BORDER = 'rgba(244, 247, 255, 0.18)';
+const PILL_SOFT_TEXT = 'var(--text-dim, rgba(244, 247, 255, 0.72))';
+
+function pillCssColor(value, soft) {
+  const color = String(value || '').trim().toLowerCase();
+  return !color || color === PILL_DEFAULT_COLOR ? soft : color;
+}
+
 function updateThemePreview() {
   const stage = $('#themePreview');
   if (!state.themeDraft) return;
   const base = state.themeDraft.base;
+  const themeText = base.text || '#f4f7ff';
+  stage.style.setProperty('--text', themeText);
+  const textRgb = hexToRgb(themeText);
+  if (textRgb) {
+    stage.style.setProperty('--text-rgb', textRgb);
+    stage.style.setProperty('--text-dim', `rgba(${textRgb}, 0.72)`);
+    stage.style.setProperty('--text-faint', `rgba(${textRgb}, 0.5)`);
+  }
+  stage.style.setProperty('--pill-bg', pillCssColor(base.pillBg || base.pill, PILL_SOFT_BG));
+  stage.style.setProperty('--pill-border', pillCssColor(base.pillBorder || base.pill, PILL_SOFT_BORDER));
+  stage.style.setProperty('--pill-text', pillCssColor(base.pillText || base.pill, PILL_SOFT_TEXT));
   stage.style.setProperty('--accent', base.accent);
   stage.style.setProperty('--accent-2', base.accent2);
   stage.style.setProperty('--scrim-rgb', hexToRgb(base.scrimColor) || '6, 10, 20');
@@ -3168,7 +3205,8 @@ function layoutEditorNode(element, sample) {
       node.append(placeholder);
     }
   } else {
-    node.style.color = element.color;
+    const themeText = (state.themeDraft && state.themeDraft.base && state.themeDraft.base.text) || '#f4f7ff';
+    node.style.color = String(element.color || '').toLowerCase() === '#f4f7ff' ? themeText : element.color;
     node.style.fontSize = `${element.size}px`;
     node.style.fontWeight = String(element.weight);
     node.style.textAlign = element.align;
@@ -3292,6 +3330,17 @@ function renderLayoutCanvas() {
   const scrim = typeof override.scrim === 'number' ? override.scrim : theme.base.scrim;
   canvas.style.setProperty('--scrim-rgb', hexToRgb(scrimColor) || '6, 10, 20');
   canvas.style.setProperty('--scrim-alpha', String(scrim));
+  const themeText = theme.base.text || '#f4f7ff';
+  const themeTextRgb = hexToRgb(themeText);
+  canvas.style.setProperty('--text', themeText);
+  if (themeTextRgb) {
+    canvas.style.setProperty('--text-rgb', themeTextRgb);
+    canvas.style.setProperty('--text-dim', `rgba(${themeTextRgb}, 0.72)`);
+    canvas.style.setProperty('--text-faint', `rgba(${themeTextRgb}, 0.5)`);
+  }
+  canvas.style.setProperty('--pill-bg', pillCssColor(override.pillBg || theme.base.pillBg || override.pill || theme.base.pill, PILL_SOFT_BG));
+  canvas.style.setProperty('--pill-border', pillCssColor(override.pillBorder || theme.base.pillBorder || override.pill || theme.base.pill, PILL_SOFT_BORDER));
+  canvas.style.setProperty('--pill-text', pillCssColor(override.pillText || theme.base.pillText || override.pill || theme.base.pill, PILL_SOFT_TEXT));
   const sample = layoutSample();
   for (const element of layoutPageElements(key)) canvas.append(layoutEditorNode(element, sample));
   applyEditorScale();

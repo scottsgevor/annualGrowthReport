@@ -251,6 +251,30 @@
 
           <h3>颜色</h3>
           <div class="grid">
+            <label>默认字体颜色（标题 / 正文）
+              <span class="color-row">
+                <input id="t_text" class="color-input" type="color">
+                <input id="t_textHex" class="field" type="text" maxlength="7">
+              </span>
+            </label>
+            <label>胶囊底色（活动标签）
+              <span class="color-row">
+                <input id="t_pillBg" class="color-input" type="color">
+                <input id="t_pillBgHex" class="field" type="text" maxlength="7">
+              </span>
+            </label>
+            <label>胶囊边框色（活动标签）
+              <span class="color-row">
+                <input id="t_pillBorder" class="color-input" type="color">
+                <input id="t_pillBorderHex" class="field" type="text" maxlength="7">
+              </span>
+            </label>
+            <label>胶囊文字颜色（活动标签）
+              <span class="color-row">
+                <input id="t_pillText" class="color-input" type="color">
+                <input id="t_pillTextHex" class="field" type="text" maxlength="7">
+              </span>
+            </label>
             <label>装饰颜色（音符、光点）
               <span class="color-row">
                 <input id="t_accent" class="color-input" type="color">
@@ -273,6 +297,7 @@
               <input id="t_scrim" class="range" type="range" min="0" max="0.9" step="0.05">
             </label>
           </div>
+          <p class="muted">默认字体颜色作用于标题、正文和未单独设色的排版文字，也是大数字渐变的起点；三个胶囊颜色分别控制活动标签的底色、边框和文字；大数字渐变终点仍由「大数字颜色」控制。</p>
 
           <h3>动效</h3>
           <div class="toolbar">
@@ -290,6 +315,9 @@
           <div class="grid">
             <label>装饰颜色 <input id="t_pageAccent" class="field" type="text" maxlength="7" placeholder="不修改"></label>
             <label>大数字颜色 <input id="t_pageAccent2" class="field" type="text" maxlength="7" placeholder="不修改"></label>
+            <label>胶囊底色 <input id="t_pagePillBg" class="field" type="text" maxlength="7" placeholder="不修改"></label>
+            <label>胶囊边框色 <input id="t_pagePillBorder" class="field" type="text" maxlength="7" placeholder="不修改"></label>
+            <label>胶囊文字颜色 <input id="t_pagePillText" class="field" type="text" maxlength="7" placeholder="不修改"></label>
             <label>压暗颜色 <input id="t_pageScrimColor" class="field" type="text" maxlength="7" placeholder="不修改"></label>
             <label>压暗程度 <input id="t_pageScrim" class="field" type="number" min="0" max="0.9" step="0.05" placeholder="不修改"></label>
           </div>
@@ -324,6 +352,7 @@
             <h2 class="huge">姓名示例</h2>
             <p class="number"><span>365</span><small>天</small></p>
             <p class="sub">每一天，都算数</p>
+            <p class="activity-list"><span class="activity-tag">活动标签</span><span class="activity-tag">志愿服务</span></p>
           </div>
           <p class="muted">这里实时显示修改效果，点「保存主题」后才会影响成员。切换主题会丢弃未保存的修改。</p>
         </div>

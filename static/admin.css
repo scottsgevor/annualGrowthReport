@@ -508,6 +508,7 @@ audio { width: 100%; margin-top: 4px; }
   border-radius: var(--radius);
   padding: 26px 18px;
   text-align: center;
+  color: var(--text, #eef3ff);
   background:
     radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.12), transparent 55%),
     linear-gradient(165deg, #0d1b3e 0%, #16255c 55%, #233a86 100%);
@@ -535,7 +536,7 @@ audio { width: 100%; margin-top: 4px; }
   margin: 0 0 10px;
   font-family: var(--preview-font-body, inherit);
   font-size: 13px;
-  color: rgba(238, 243, 255, 0.72);
+  color: var(--text-dim, rgba(238, 243, 255, 0.72));
 }
 
 .preview-stage .huge {
@@ -555,7 +556,7 @@ audio { width: 100%; margin-top: 4px; }
 .preview-stage .number span {
   font-size: 52px;
   font-weight: 800;
-  background-image: linear-gradient(180deg, #ffffff 30%, var(--accent-2, #bcd6ff));
+  background-image: linear-gradient(180deg, var(--text, #ffffff) 30%, var(--accent-2, #bcd6ff));
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -564,14 +565,33 @@ audio { width: 100%; margin-top: 4px; }
 .preview-stage .number small {
   margin-left: 6px;
   font-size: 15px;
-  color: rgba(238, 243, 255, 0.72);
+  color: var(--text-dim, rgba(238, 243, 255, 0.72));
 }
 
 .preview-stage .sub {
   margin: 0;
   font-family: var(--preview-font-body, inherit);
   font-size: 13px;
-  color: rgba(238, 243, 255, 0.72);
+  color: var(--text-dim, rgba(238, 243, 255, 0.72));
+}
+
+.preview-stage .activity-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 10px 0 0;
+}
+
+.preview-stage .activity-tag {
+  display: inline-block;
+  padding: 4px 10px;
+  border: 1px solid var(--pill-border, rgba(244, 247, 255, 0.18));
+  border-radius: 999px;
+  background: var(--pill-bg, rgba(244, 247, 255, 0.06));
+  font-family: var(--preview-font-body, inherit);
+  font-size: 11px;
+  color: var(--pill-text, var(--text-dim, rgba(244, 247, 255, 0.72)));
 }
 
 .color-row { display: flex; gap: 8px; align-items: center; }
@@ -679,12 +699,12 @@ audio { width: 100%; margin-top: 4px; }
 .layout-editor-el.layout-activity-list .activity-tag {
   display: inline-block;
   padding: 10px 20px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--pill-border, rgba(244, 247, 255, 0.18));
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--pill-bg, rgba(244, 247, 255, 0.06));
   font-size: 17px;
   line-height: 1.45;
-  color: inherit;
+  color: var(--pill-text, var(--text-dim, rgba(244, 247, 255, 0.72)));
 }
 
 .layout-photo-placeholder {

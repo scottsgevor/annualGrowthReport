@@ -487,6 +487,16 @@ function hexToRgb(hex) {
   return `${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}`;
 }
 
+const PILL_DEFAULT_COLOR = '#f4f7ff';
+const PILL_SOFT_BG = 'rgba(244, 247, 255, 0.06)';
+const PILL_SOFT_BORDER = 'rgba(244, 247, 255, 0.18)';
+const PILL_SOFT_TEXT = 'var(--text-dim, rgba(244, 247, 255, 0.72))';
+
+function pillCssColor(value, soft) {
+  const color = String(value || '').trim().toLowerCase();
+  return !color || color === PILL_DEFAULT_COLOR ? soft : color;
+}
+
 function applyTheme(theme) {
   const base = (theme && theme.base) || {};
   if (base.accent) {
@@ -502,6 +512,16 @@ function applyTheme(theme) {
   const scrimRgb = hexToRgb(base.scrimColor);
   if (scrimRgb) reportScreen.style.setProperty('--scrim-rgb', scrimRgb);
   if (typeof base.scrim === 'number') reportScreen.style.setProperty('--scrim-alpha', String(base.scrim));
+  const textRgb = hexToRgb(base.text);
+  if (base.text) reportScreen.style.setProperty('--text', base.text);
+  if (textRgb) {
+    reportScreen.style.setProperty('--text-rgb', textRgb);
+    reportScreen.style.setProperty('--text-dim', `rgba(${textRgb}, 0.72)`);
+    reportScreen.style.setProperty('--text-faint', `rgba(${textRgb}, 0.5)`);
+  }
+  reportScreen.style.setProperty('--pill-bg', pillCssColor(base.pillBg || base.pill, PILL_SOFT_BG));
+  reportScreen.style.setProperty('--pill-border', pillCssColor(base.pillBorder || base.pill, PILL_SOFT_BORDER));
+  reportScreen.style.setProperty('--pill-text', pillCssColor(base.pillText || base.pill, PILL_SOFT_TEXT));
 
   const motion = (theme && theme.motion) || {};
   reportScreen.classList.toggle('decor-notes-off', motion.notes === false);
@@ -515,6 +535,9 @@ function applyTheme(theme) {
       '--accent-2': override.accent2 || '',
       '--accent-rgb': hexToRgb(override.accent) || '',
       '--accent-2-rgb': hexToRgb(override.accent2) || '',
+      '--pill-bg': (override.pillBg || override.pill) ? pillCssColor(override.pillBg || override.pill, PILL_SOFT_BG) : '',
+      '--pill-border': (override.pillBorder || override.pill) ? pillCssColor(override.pillBorder || override.pill, PILL_SOFT_BORDER) : '',
+      '--pill-text': (override.pillText || override.pill) ? pillCssColor(override.pillText || override.pill, PILL_SOFT_TEXT) : '',
       '--scrim-rgb': hexToRgb(override.scrimColor) || '',
       '--scrim-alpha': typeof override.scrim === 'number' ? String(override.scrim) : '',
     };
@@ -647,7 +670,8 @@ function renderLayoutElement(element, theme, pageKey, data, isStory = false) {
   node.style.width = `${element.w}px`;
   node.style.opacity = String(element.opacity);
   node.style.zIndex = String(element.z);
-  node.style.color = element.color;
+  const themeText = (theme && theme.base && theme.base.text) || '#f4f7ff';
+  node.style.color = String(element.color || '').toLowerCase() === '#f4f7ff' ? themeText : element.color;
   node.style.fontSize = `${element.size}px`;
   node.style.fontWeight = String(element.weight);
   node.style.textAlign = element.align;
