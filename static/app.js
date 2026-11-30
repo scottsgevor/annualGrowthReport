@@ -17,6 +17,7 @@ const MUSIC_PREF_KEY = 'report.bgm';
 const MUSIC_VOLUME = 0.6;
 
 const loginScreen = document.querySelector('#loginScreen');
+const loginBg = document.querySelector('#loginBg');
 const reportScreen = document.querySelector('#reportScreen');
 const loginForm = document.querySelector('#loginForm');
 const loginBtn = document.querySelector('#loginBtn');
@@ -471,9 +472,26 @@ function renderReport(data) {
 // 后端只返回确实存在的图片地址，这里不用再试探
 function applyBackgrounds(backgrounds) {
   document.querySelectorAll('.page[data-bg]').forEach((page) => {
+    const previous = page.querySelector('.page-bg');
+    if (previous) previous.remove();
     const url = backgrounds && backgrounds[page.dataset.bg];
+    page.classList.remove('has-bg');
+    page.style.backgroundImage = '';
     if (!url) return; // 没配图就保留页面自带的渐变
-    page.style.backgroundImage = `url("${url}")`;
+    const layer = document.createElement('div');
+    layer.className = 'page-bg';
+    const blur = document.createElement('img');
+    blur.className = 'page-bg-blur';
+    blur.src = url;
+    blur.alt = '';
+    blur.draggable = false;
+    const clear = document.createElement('img');
+    clear.className = 'page-bg-clear';
+    clear.src = url;
+    clear.alt = '';
+    clear.draggable = false;
+    layer.append(blur, clear);
+    page.prepend(layer);
     page.classList.add('has-bg');
   });
 }
@@ -526,6 +544,7 @@ function applyTheme(theme) {
   reportScreen.style.setProperty('--exit-btn-border', pillCssColor(base.exitBorder, 'rgba(244, 247, 255, 0.28)'));
   reportScreen.style.setProperty('--exit-btn-text', pillCssColor(base.exitText, 'var(--text, #f4f7ff)'));
   reportScreen.style.setProperty('--exit-btn-font', layoutFontFamily(base.exitFont, theme));
+  reportScreen.style.setProperty('--page-fade', `${base.bgFade ?? 5}%`);
 
   const motion = (theme && theme.motion) || {};
   reportScreen.classList.toggle('decor-notes-off', motion.notes === false);
@@ -778,15 +797,40 @@ function renderLayout(theme) {
 }
 
 // 元素按设计稿等比缩放；背景图由所在页面负责铺满
+// 略小于 fit，让四周都留出一点同图模糊边，同时绝不裁切设计稿
+const STAGE_SHRINK = 0.96;
+
 function applyLayoutScale() {
-  const scale = Math.min(
+  const fit = Math.min(
     reportScreen.clientWidth / LAYOUT_WIDTH,
     reportScreen.clientHeight / LAYOUT_HEIGHT
   ) || 1;
-  reportScreen.style.setProperty('--layout-scale', String(scale));
+  reportScreen.style.setProperty('--layout-scale', String(fit * STAGE_SHRINK));
 }
 
-window.addEventListener('resize', applyLayoutScale);
+function applyLoginScale() {
+  if (!loginScreen) return;
+  const fit = Math.min(loginScreen.clientWidth / LAYOUT_WIDTH, loginScreen.clientHeight / LAYOUT_HEIGHT) || 1;
+  loginScreen.style.setProperty('--login-scale', String(fit * STAGE_SHRINK));
+}
+
+function applyScreenScales() {
+  applyLayoutScale();
+  applyLoginScale();
+}
+
+window.addEventListener('resize', applyScreenScales);
+window.addEventListener('orientationchange', applyScreenScales);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', applyScreenScales);
+  window.visualViewport.addEventListener('scroll', applyScreenScales);
+}
+if (typeof ResizeObserver !== 'undefined') {
+  const scaleObserver = new ResizeObserver(() => applyScreenScales());
+  scaleObserver.observe(loginScreen);
+  scaleObserver.observe(reportScreen);
+}
+requestAnimationFrame(() => applyScreenScales());
 
 /* ---------- 背景音乐 ---------- */
 
@@ -867,6 +911,7 @@ const DEFAULT_LOGIN_STYLE = {
   inputFontUrl: '',
   font: null,
   fontUrl: '',
+  bgFade: 5,
 };
 
 function loadLoginFont(url, family, variable) {
@@ -911,17 +956,32 @@ function applyLoginStyle(raw) {
   loginScreen.style.setProperty('--login-btn-text', loginButtonText(style));
   loginScreen.style.setProperty('--login-scrim-rgb', scrimRgb);
   loginScreen.style.setProperty('--login-scrim-alpha', String(style.scrim));
+  loginScreen.style.setProperty('--login-fade', `${style.bgFade ?? 5}%`);
   loginScreen.style.setProperty('--login-input-bg', pillCssColor(style.inputBg, 'rgba(244, 247, 255, 0.07)'));
   loginScreen.style.setProperty('--login-input-border', pillCssColor(style.inputBorder, 'rgba(244, 247, 255, 0.16)'));
   loginScreen.style.setProperty('--login-input-placeholder', pillCssColor(style.inputPlaceholder, 'var(--text-faint, rgba(244, 247, 255, 0.5))'));
   loadLoginFont(style.fontUrl, 'LoginPageFont', '--login-text-font');
   loadLoginFont(style.inputFontUrl, 'LoginInputFont', '--login-input-font');
-  if (style.bgImage) {
-    loginScreen.classList.add('has-login-bg');
-    loginScreen.style.setProperty('--login-bg-image', `url("${style.bgImage}")`);
-  } else {
-    loginScreen.classList.remove('has-login-bg');
-    loginScreen.style.removeProperty('--login-bg-image');
+  if (loginBg) {
+    loginBg.textContent = '';
+    if (style.bgImage) {
+      loginScreen.classList.add('has-login-bg');
+      const blur = document.createElement('img');
+      blur.className = 'login-bg-blur';
+      blur.src = style.bgImage;
+      blur.alt = '';
+      blur.draggable = false;
+      const clear = document.createElement('img');
+      clear.className = 'login-bg-clear';
+      clear.src = style.bgImage;
+      clear.alt = '';
+      clear.draggable = false;
+      loginBg.append(blur, clear);
+      loginBg.hidden = false;
+    } else {
+      loginScreen.classList.remove('has-login-bg');
+      loginBg.hidden = true;
+    }
   }
 }
 
@@ -950,6 +1010,7 @@ function hideLoginError() {
 function showLogin(message) {
   reportScreen.hidden = true;
   loginScreen.hidden = false;
+  requestAnimationFrame(applyLoginScale);
   stopMusic();
   loginBtn.disabled = false;
   loginBtn.textContent = '进入报告';
@@ -989,6 +1050,7 @@ function enterReport(data) {
   setupMusic(data.music);
   renderLayout(data.theme);
   applyLayoutScale();
+  requestAnimationFrame(applyLayoutScale);
 
   // 切页光圈跟随内容中心：有排版时挂在设计画布，默认版式挂在 .page-inner
   // 有成员附加图片的页面不显示光圈，避免和照片抢视觉
@@ -1102,6 +1164,7 @@ async function startPreview(params) {
   }
 
   loadLoginCopy();
+  applyLoginScale();
   playAnimations(loginScreen);
   try {
     const data = await request('/api/report');

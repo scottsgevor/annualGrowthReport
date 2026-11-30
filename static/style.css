@@ -62,22 +62,66 @@ body {
     linear-gradient(165deg, var(--login-bg-start, #0d1b3e) 0%, var(--login-bg-end, #233a86) 100%);
 }
 
-.login.has-login-bg {
-  background-image:
-    radial-gradient(circle at 50% 12%, rgba(var(--accent-rgb, 125, 211, 252), 0.18), transparent 55%),
-    linear-gradient(
-      rgba(var(--login-scrim-rgb, 6, 10, 20), var(--login-scrim-alpha, 0.45)),
-      rgba(var(--login-scrim-rgb, 6, 10, 20), var(--login-scrim-alpha, 0.45))
-    ),
-    var(--login-bg-image);
-  background-position: center;
-  background-size: auto, auto, cover;
+.login-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.login-bg img {
+  display: block;
+  position: absolute;
+  pointer-events: none;
+}
+
+.login-bg-blur {
+  inset: -32px;
+  width: calc(100% + 64px);
+  height: calc(100% + 64px);
+  object-fit: cover;
+  filter: blur(24px) brightness(0.78) saturate(1.1);
+  transform: scale(1.06);
+}
+
+.login-bg-clear {
+  left: 50%;
+  top: 50%;
+  width: 390px;
+  height: 844px;
+  object-fit: fill;
+  transform: translate(-50%, -50%) scale(var(--login-scale, 1));
+  transform-origin: center;
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0, #000 var(--login-fade, 5%), #000 calc(100% - var(--login-fade, 5%)), transparent 100%),
+    linear-gradient(180deg, transparent 0, #000 var(--login-fade, 5%), #000 calc(100% - var(--login-fade, 5%)), transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(90deg, transparent 0, #000 var(--login-fade, 5%), #000 calc(100% - var(--login-fade, 5%)), transparent 100%),
+    linear-gradient(180deg, transparent 0, #000 var(--login-fade, 5%), #000 calc(100% - var(--login-fade, 5%)), transparent 100%);
+  mask-composite: intersect;
+}
+
+.login.has-login-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: rgba(var(--login-scrim-rgb, 6, 10, 20), var(--login-scrim-alpha, 0.45));
+  pointer-events: none;
 }
 
 .login-inner {
-  width: 100%;
-  max-width: 380px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 1;
+  width: 334px;
+  max-width: 334px;
   text-align: center;
+  transform: translate(-50%, -50%) scale(var(--login-scale, 1));
+  transform-origin: center;
 }
 
 .login-kicker {
@@ -185,7 +229,50 @@ body {
   padding: calc(40px + env(safe-area-inset-top)) 26px calc(56px + env(safe-area-inset-bottom));
   background-position: center;
   background-size: cover;
+  background-repeat: no-repeat;
   text-align: center;
+}
+
+/* 背景图：同图模糊铺底，原图完整显示；不裁切、不变形、不留默认底色 */
+.page-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.page-bg img {
+  display: block;
+  position: absolute;
+  pointer-events: none;
+}
+
+.page-bg-blur {
+  inset: -32px;
+  width: calc(100% + 64px);
+  height: calc(100% + 64px);
+  object-fit: cover;
+  filter: blur(24px) brightness(0.78) saturate(1.1);
+  transform: scale(1.06);
+}
+
+.page-bg-clear {
+  left: 50%;
+  top: 50%;
+  width: 390px;
+  height: 844px;
+  object-fit: fill;
+  transform: translate(-50%, -50%) scale(var(--layout-scale, 1));
+  transform-origin: center;
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0, #000 var(--page-fade, 5%), #000 calc(100% - var(--page-fade, 5%)), transparent 100%),
+    linear-gradient(180deg, transparent 0, #000 var(--page-fade, 5%), #000 calc(100% - var(--page-fade, 5%)), transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(90deg, transparent 0, #000 var(--page-fade, 5%), #000 calc(100% - var(--page-fade, 5%)), transparent 100%),
+    linear-gradient(180deg, transparent 0, #000 var(--page-fade, 5%), #000 calc(100% - var(--page-fade, 5%)), transparent 100%);
+  mask-composite: intersect;
 }
 
 .page-inner {
@@ -193,6 +280,18 @@ body {
   z-index: 1;
   width: 100%;
   max-width: 420px;
+}
+
+/* 默认版式也按 390×844 设计稿等比缩放，和背景图/主题排版保持同一比例 */
+.page:not(.layout-active) .page-inner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 338px;
+  max-width: 338px;
+  padding: 0;
+  transform: translate(-50%, -50%) scale(var(--layout-scale, 1));
+  transform-origin: center;
 }
 
 /* 成员附加图片：未进入排版槽位时的兜底展示 */

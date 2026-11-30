@@ -2258,7 +2258,7 @@ $('#restoreCancelBtn').addEventListener('click', cancelRestore);
 
 const FALLBACK_FONT = 'system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
 const DEFAULT_THEME_CONFIG = {
-  base: { text: '#f4f7ff', accent: '#7dd3fc', accent2: '#bcd6ff', scrim: 0.45, scrimColor: '#060a14', pillBg: '#f4f7ff', pillBorder: '#f4f7ff', pillText: '#f4f7ff', exitBg: '#f4f7ff', exitBorder: '#f4f7ff', exitText: '#f4f7ff', exitFont: null },
+  base: { text: '#f4f7ff', accent: '#7dd3fc', accent2: '#bcd6ff', scrim: 0.45, scrimColor: '#060a14', pillBg: '#f4f7ff', pillBorder: '#f4f7ff', pillText: '#f4f7ff', exitBg: '#f4f7ff', exitBorder: '#f4f7ff', exitText: '#f4f7ff', exitFont: null, bgFade: 5 },
   fonts: { display: null, body: null },
   motion: { notes: true, ambient: true },
   pages: {},
@@ -2279,6 +2279,7 @@ const DEFAULT_LOGIN_STYLE = {
   inputPlaceholder: '#f4f7ff',
   inputFont: null,
   font: null,
+  bgFade: 5,
 };
 
 const loadedPreviewFonts = new Set();
@@ -2408,6 +2409,8 @@ function renderThemeEditor() {
   setColorInputs('scrimColor', config.base.scrimColor);
   $('#t_scrim').value = String(config.base.scrim);
   $('#t_scrimValue').textContent = Number(config.base.scrim).toFixed(2);
+  $('#t_bgFade').value = String(config.base.bgFade ?? 5);
+  $('#t_bgFadeValue').textContent = `${config.base.bgFade ?? 5}%`;
   $('#t_notes').checked = config.motion.notes !== false;
   $('#t_ambient').checked = config.motion.ambient !== false;
 
@@ -2450,6 +2453,11 @@ $('#t_scrim').addEventListener('input', (event) => {
   state.themeDraft.base.scrim = Math.round(value * 100) / 100;
   $('#t_scrimValue').textContent = value.toFixed(2);
   updateThemePreview();
+});
+$('#t_bgFade').addEventListener('input', (event) => {
+  if (!state.themeDraft) return;
+  state.themeDraft.base.bgFade = Number(event.target.value);
+  $('#t_bgFadeValue').textContent = `${event.target.value}%`;
 });
 
 $('#t_notes').addEventListener('change', (event) => {
@@ -4030,6 +4038,8 @@ function renderLoginStyleForm() {
   $('#loginBgName').textContent = style.bgImage
     ? `当前背景图：${style.bgImage.split('/').pop()}`
     : '未设置背景图';
+  $('#t_loginBgFade').value = String(style.bgFade ?? 5);
+  $('#t_loginBgFadeValue').textContent = `${style.bgFade ?? 5}%`;
   renderLoginFontOptions();
 }
 
@@ -4041,6 +4051,7 @@ function readLoginStyleForm() {
   style.scrim = Number($('#t_loginScrim').value);
   style.font = $('#t_loginFont').value || null;
   style.inputFont = $('#t_loginInputFont').value || null;
+  style.bgFade = Number($('#t_loginBgFade').value);
   return style;
 }
 
@@ -4056,6 +4067,9 @@ for (const [name] of LOGIN_COLOR_FIELDS) {
 
 $('#t_loginScrim').addEventListener('input', (event) => {
   $('#t_loginScrimValue').textContent = Number(event.target.value).toFixed(2);
+});
+$('#t_loginBgFade').addEventListener('input', (event) => {
+  $('#t_loginBgFadeValue').textContent = `${event.target.value}%`;
 });
 
 $('#loginStyleForm').addEventListener('submit', async (event) => {

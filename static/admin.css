@@ -671,9 +671,22 @@ audio { width: 100%; margin-top: 4px; }
 .layout-editor-bg {
   position: absolute;
   inset: 0;
+  overflow: hidden;
   background-color: #1a1435;
   background-position: center;
   background-size: cover;
+  background-repeat: no-repeat;
+}
+
+.layout-editor-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-image: inherit;
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
 }
 
 .layout-editor-bg::after {

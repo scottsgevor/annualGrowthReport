@@ -316,6 +316,9 @@
             </label>
           </div>
           <p class="muted">默认字体颜色作用于标题、正文和未单独设色的排版文字，也是大数字渐变的起点；三个胶囊颜色控制活动标签，三个退出按钮颜色控制最后一页的退出登录按钮；大数字渐变终点仍由「大数字颜色」控制。</p>
+          <label>背景图边缘渐隐 <span id="t_bgFadeValue" class="muted">5%</span>
+            <input id="t_bgFade" class="range" type="range" min="0" max="30" step="1">
+          </label>
 
           <h3>动效</h3>
           <div class="toolbar">
@@ -594,6 +597,9 @@
         </div>
         <label>登录页字体（标题 / 说明 / 按钮，留空跟随输入框字体）<select id="t_loginFont" class="field"></select></label>
         <label>输入框字体（留空跟随登录页字体）<select id="t_loginInputFont" class="field"></select></label>
+        <label>背景图边缘渐隐 <span id="t_loginBgFadeValue" class="muted">5%</span>
+          <input id="t_loginBgFade" class="range" type="range" min="0" max="30" step="1">
+        </label>
         <div class="toolbar">
           <label class="ghost file-picker">上传背景图
             <input id="loginBgFile" type="file" accept=".jpg,.jpeg,.png,.webp" hidden>
