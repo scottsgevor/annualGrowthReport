@@ -547,8 +547,10 @@ function applyTheme(theme) {
   reportScreen.style.setProperty('--page-fade', `${base.bgFade ?? 5}%`);
 
   const motion = (theme && theme.motion) || {};
+  const legacyAmbient = motion.ambient !== false;
   reportScreen.classList.toggle('decor-notes-off', motion.notes === false);
-  reportScreen.classList.toggle('decor-ambient-off', motion.ambient === false);
+  reportScreen.classList.toggle('decor-sparks-off', motion.sparks !== undefined ? motion.sparks === false : !legacyAmbient);
+  reportScreen.classList.toggle('decor-ring-off', motion.ring !== undefined ? motion.ring === false : !legacyAmbient);
 
   const pages = (theme && theme.pages) || {};
   document.querySelectorAll('.page[data-bg]').forEach((page) => {

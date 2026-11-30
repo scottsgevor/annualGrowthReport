@@ -2260,7 +2260,7 @@ const FALLBACK_FONT = 'system-ui, -apple-system, "PingFang SC", "Microsoft YaHei
 const DEFAULT_THEME_CONFIG = {
   base: { text: '#f4f7ff', accent: '#7dd3fc', accent2: '#bcd6ff', scrim: 0.45, scrimColor: '#060a14', pillBg: '#f4f7ff', pillBorder: '#f4f7ff', pillText: '#f4f7ff', exitBg: '#f4f7ff', exitBorder: '#f4f7ff', exitText: '#f4f7ff', exitFont: null, bgFade: 5 },
   fonts: { display: null, body: null },
-  motion: { notes: true, ambient: true },
+  motion: { notes: true, ambient: true, sparks: true, ring: true },
   pages: {},
   layout: {},
 };
@@ -2412,7 +2412,8 @@ function renderThemeEditor() {
   $('#t_bgFade').value = String(config.base.bgFade ?? 5);
   $('#t_bgFadeValue').textContent = `${config.base.bgFade ?? 5}%`;
   $('#t_notes').checked = config.motion.notes !== false;
-  $('#t_ambient').checked = config.motion.ambient !== false;
+  $('#t_sparks').checked = (config.motion.sparks ?? config.motion.ambient) !== false;
+  $('#t_ring').checked = (config.motion.ring ?? config.motion.ambient) !== false;
 
   renderThemePageOptions();
   renderPageFields();
@@ -2466,9 +2467,17 @@ $('#t_notes').addEventListener('change', (event) => {
   updateThemePreview();
 });
 
-$('#t_ambient').addEventListener('change', (event) => {
+$('#t_sparks').addEventListener('change', (event) => {
   if (!state.themeDraft) return;
-  state.themeDraft.motion.ambient = event.target.checked;
+  state.themeDraft.motion.sparks = event.target.checked;
+  state.themeDraft.motion.ambient = state.themeDraft.motion.sparks !== false && state.themeDraft.motion.ring !== false;
+  updateThemePreview();
+});
+
+$('#t_ring').addEventListener('change', (event) => {
+  if (!state.themeDraft) return;
+  state.themeDraft.motion.ring = event.target.checked;
+  state.themeDraft.motion.ambient = state.themeDraft.motion.sparks !== false && state.themeDraft.motion.ring !== false;
   updateThemePreview();
 });
 

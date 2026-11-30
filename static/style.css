@@ -849,7 +849,9 @@ body {
 }
 
 #reportScreen.decor-notes-off .decor-layer .note { display: none; }
-#reportScreen.decor-ambient-off .decor-layer .spark,
+#reportScreen.decor-sparks-off .decor-layer .spark,
+#reportScreen.decor-ambient-off .decor-layer .spark { display: none; }
+#reportScreen.decor-ring-off .entry-ring,
 #reportScreen.decor-ambient-off .entry-ring { display: none; }
 
 .preview-badge {
