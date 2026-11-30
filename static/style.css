@@ -54,9 +54,24 @@ body {
   align-items: center;
   justify-content: center;
   padding: calc(32px + env(safe-area-inset-top)) 28px calc(32px + env(safe-area-inset-bottom));
-  background:
-    radial-gradient(circle at 50% 12%, rgba(125, 211, 252, 0.18), transparent 55%),
-    linear-gradient(165deg, #0d1b3e 0%, #16255c 55%, #233a86 100%);
+  color: var(--text);
+  font-family: var(--login-text-font, inherit);
+  background-color: var(--login-bg-start, #0d1b3e);
+  background-image:
+    radial-gradient(circle at 50% 12%, rgba(var(--accent-rgb, 125, 211, 252), 0.18), transparent 55%),
+    linear-gradient(165deg, var(--login-bg-start, #0d1b3e) 0%, var(--login-bg-end, #233a86) 100%);
+}
+
+.login.has-login-bg {
+  background-image:
+    radial-gradient(circle at 50% 12%, rgba(var(--accent-rgb, 125, 211, 252), 0.18), transparent 55%),
+    linear-gradient(
+      rgba(var(--login-scrim-rgb, 6, 10, 20), var(--login-scrim-alpha, 0.45)),
+      rgba(var(--login-scrim-rgb, 6, 10, 20), var(--login-scrim-alpha, 0.45))
+    ),
+    var(--login-bg-image);
+  background-position: center;
+  background-size: auto, auto, cover;
 }
 
 .login-inner {
@@ -95,22 +110,23 @@ body {
 .field {
   width: 100%;
   padding: 15px 16px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--login-input-border, rgba(255, 255, 255, 0.16));
   border-radius: var(--radius);
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--login-input-bg, rgba(255, 255, 255, 0.07));
   color: var(--text);
+  font-family: var(--login-input-font, inherit);
   font-size: 16px;
   outline: none;
   transition: border-color 0.2s, background 0.2s;
 }
 
 .field::placeholder {
-  color: var(--text-faint);
+  color: var(--login-input-placeholder, var(--text-faint));
 }
 
 .field:focus {
-  border-color: rgba(125, 211, 252, 0.75);
-  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(var(--accent-rgb, 125, 211, 252), 0.75);
+  background: var(--login-input-bg, rgba(255, 255, 255, 0.07));
 }
 
 .login-error {
@@ -131,8 +147,9 @@ body {
   padding: 15px 16px;
   border: 0;
   border-radius: var(--radius);
-  background: linear-gradient(135deg, #60a5fa, #7dd3fc);
-  color: #071021;
+  background: linear-gradient(135deg, var(--login-btn-start, #60a5fa), var(--accent, #7dd3fc));
+  color: var(--login-btn-text, #071021);
+  font-family: var(--login-text-font, inherit);
   font-size: 16px;
   font-weight: 600;
   cursor: pointer;
@@ -490,16 +507,17 @@ body {
 
 .btn-ghost {
   padding: 11px 22px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: 1px solid var(--exit-btn-border, rgba(244, 247, 255, 0.28));
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text);
+  background: var(--exit-btn-bg, rgba(244, 247, 255, 0.08));
+  color: var(--exit-btn-text, var(--text));
+  font-family: var(--exit-btn-font, inherit);
   font-size: 14px;
   cursor: pointer;
 }
 
 .btn-ghost:active {
-  background: rgba(255, 255, 255, 0.16);
+  filter: brightness(1.15);
 }
 
 /* 背景音乐开关：只在配置了音乐的成员页面上出现 */

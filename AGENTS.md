@@ -27,15 +27,16 @@ admins(username PK, password_hash, created_at, password_changed_at, last_login_a
 - `db.js` 启动时自动补 `bg_dir/bg_music/join_date/theme/hidden_pages` 与活动/关键词等列（`partner_count` 为 INTEGER）；旧 `join_days` 折算后删列；没有默认主题时 seed `default`；没有页面时 seed 默认 16 页、`report_year`、`report_season` 与 `report_term`；旧默认 8 页会一次性迁移为 16 页（`pages_story_v1`：key 改为与位置一致、搬迁共享图/成员图/附加图/主题键、清理测试页、插入统一页），并迁移默认主题排版（`layout_term_v1`，只替换与旧默认模板完全一致的 layout）。
 - `partner` 是旧版「年度伙伴」字段，保留在 UPSERT/撤销里，但不导入/导出/展示；新人数用 `partner_count`（留空按同部门成员数回退）。
 - `settings.login_preface` 存登录页前言（纯文本，最多 500 字，`\n` 保留换行）；未设置时用 `lib/login-copy.js` 的默认文案，存空串表示登录页不显示前言。
+- `settings.login_style` 存登录页样式 JSON（背景渐变起止色、主色、按钮起始色、文字色、登录页字体（留空跟随输入框字体）、输入框背景/边框/提示文字色/字体、压暗色/强度、可选背景图 `/images/decor/...`）；登录页不跟随成员主题，公开接口与登录页直接使用这套配置。
 - `settings.default_join_date` 存默认入会日期（`YYYY-MM-DD`，空串=未设置）；老库启动时从 `02-story-start` 原日期自动折算初始化。02 页显示每位成员的 `join_date`（实际入会日期），成员未填时回退到该默认日期并替换正文旧日期；Excel/文本导入入会日期留空时用它回填。
 - 统一文案页（story）的 `pages.config` 形状：`{kicker, title, date, paragraphs:[], footer}`；正文最多 8 段、单段 400 字、总长 2000 字；占位符支持 `{{reportTerm}}`/`{{reportYear}}`/`{{defaultJoinDate}}`。
-- 主题配置形状：`{ base:{text,accent,accent2,scrim,scrimColor,pillBg,pillBorder,pillText}, fonts:{display,body}, motion:{notes,ambient}, pages:{[pageKey]:{...}}, layout:{[pageKey]:{elements:[...]}} }`；页面 key 不再硬编码，校验只检查形状（`/^[A-Za-z0-9_-]{1,40}$/`），由 `lib/themes.js` 负责。`base.text` 写入 `--text/--text-rgb` 并派生 dim/faint，同时作为大数字渐变起点；`base.pillBg`/`pillBorder`/`pillText` 分别写入 `--pill-bg-rgb`/`--pill-border-rgb`/`--pill-text-rgb`，控制活动胶囊的背景/描边/文字（旧单色 `pill` 会兼容映射为三者）；排版里颜色仍为默认 `#f4f7ff` 的文字跟随 `base.text`。
+- 主题配置形状：`{ base:{text,accent,accent2,scrim,scrimColor,pillBg,pillBorder,pillText,exitBg,exitBorder,exitText,exitFont}, fonts:{display,body}, motion:{notes,ambient}, pages:{[pageKey]:{...}}, layout:{[pageKey]:{elements:[...]}} }`；页面 key 不再硬编码，校验只检查形状（`/^[A-Za-z0-9_-]{1,40}$/`），由 `lib/themes.js` 负责。`base.text` 写入 `--text/--text-rgb` 并派生 dim/faint，同时作为大数字渐变起点；`base.pillBg`/`pillBorder`/`pillText` 分别写入 `--pill-bg-rgb`/`--pill-border-rgb`/`--pill-text-rgb`，控制活动胶囊的背景/描边/文字（旧单色 `pill` 会兼容映射为三者）；`base.exitBg`/`exitBorder`/`exitText` 写入 `--exit-btn-*`，控制最后一页退出登录按钮；`base.exitFont` 可选 `display`/`body`/预置或上传字体 id，写入 `--exit-btn-font`；排版里颜色仍为默认 `#f4f7ff` 的文字跟随 `base.text`。
 
 ## 3. 成员端接口与行为（`server.js`）
 
 | 接口 | 说明 |
 |---|---|
-| `GET /api/login-copy` | 公开文案，返回 `{preface}`；登录页用它填充标题下方前言（`textContent`，支持换行） |
+| `GET /api/login-copy` | 公开文案与样式，返回 `{preface, style}`；登录页填充前言并应用背景/颜色 |
 | `POST /api/login` | 姓名 + 学号；失败统一 `401 姓名或学号不正确`；成功后 `session.regenerate()` |
 | `GET /api/report` | 需 Session；返回 `name/department/joinDate/joinDays/volunteerHours/activityCount`、活动列表/两条活动回忆/`partnerCount`/`partnerLine`/`partnerCaption`/`keyword`/`keywordReason`/`message`、`reportYear`、`defaultJoinDate`/`defaultJoinDateText`/`joinDateText`、`pages`（启用顺序的 key/type/title/config，已按成员 `hidden_pages` 过滤；02-story-start 的日期用成员实际入会日期、缺省用默认日期覆盖）、`hiddenPageKeys`、`backgrounds`（含新 key 的旧图回退）、`extras`（按可见页面分组的附加图片）+ `music` + `theme` |
 | `POST /api/logout` | 销毁成员会话（管理员会话独立，不受影响） |
@@ -51,7 +52,7 @@ admins(username PK, password_hash, created_at, password_changed_at, last_login_a
 - **动态页面**：`index.html` 只保留空的 `.swiper-wrapper`；`app.js` 的 `buildSlides(pages, data)` 按 `type/config` 生成 7 类模板（封面/数字/活动列表/活动回忆/伙伴/关键词/寄语）；进入时先销毁旧 Swiper 再建新；结尾按钮是静态节点，移到最后一个 slide；`data-bg` 使用页面 key。
 - **附加图片**：`data.extras[pageKey]` 是一组按文件名自然排序的照片；有排版的页面通过 `type:'extra'` 元素（`slot` 从 1 开始）嵌在页面内，可拖动/缩放。排版没有引用到的照片在页面底部用 `.page-extra-gallery` 兜底显示（最多 6 张），不再生成单独照片页。
 - **照片展示动画**：`playPage` 调用 `playPhotoShowcase`，页面内的 `.layout-canvas .layout-image` 与兜底画廊照片按顺序从页面中心放大到约 86% 屏宽、停留 1.5 秒后缩回原位置；动画结束后点击照片可放大到画面中央（放大图片所在绘图层整体置顶盖住文字）、再次点击缩回；整页背景图不参与；`prefers-reduced-motion` 下跳过。
-- **登录页前言**：`app.js` 启动时请求 `/api/login-copy`，把 `preface` 用 `textContent` 写入 `#loginPreface`（`white-space: pre-line`）；空串则隐藏；接口失败保留 HTML 默认文案。预览模式不请求。
+- **登录页前言与样式**：`app.js` 启动时请求 `/api/login-copy`，把 `preface` 写入 `#loginPreface`（空串隐藏），并把 `style` 应用到 `#loginScreen` 的 CSS 变量/背景图；接口失败保留默认样式与文案。预览模式不请求。
 
 - **翻页**：Swiper 垂直、`speed: 800`、`mousewheel`、可点击分页；`slideChangeTransitionStart` 触发当前屏动画。
 - **入场动画**：自实现（不用 `swiper.animate`）。元素写 `data-animate="fadeInUp"`（可加 `data-delay` / `data-duration`），进入时移除并重挂 `animate__animated animate__<效果>`，配合 `void offsetWidth` 保证重播。
@@ -78,7 +79,7 @@ docker compose exec -T app node scripts/set-admin.js admin --delete
 
 用户名限字母/数字/下划线/点/短横线（1–32 位），密码 8–64 位；改密/删号会立即注销该管理员的会话。
 
-**功能**：成员搜索/编辑/删除；行内「主题」单独设置主题；成员行「页面」逐人勾选隐藏页；编辑弹窗与批量操作共用「页面显示」弹窗；勾选批量操作（批量编辑字段、批量媒体、批量应用主题、批量页面显示、导出所选、批量删除）；单条新增；文本批量与 Excel 导入/导出；背景图/音乐/字体上传与指派、按成员按页上传附加图片（嵌入页面排版）；「外观」页签（基础样式 + 页面排版）；「页面」页签（页面注册表、学期（年份+春秋季）、改 key、登录页前言）。写操作都先确认；删除与批量编辑类操作带 10 秒「撤销」。
+**功能**：成员搜索/编辑/删除；行内「主题」单独设置主题；成员行「页面」逐人勾选隐藏页；编辑弹窗与批量操作共用「页面显示」弹窗；勾选批量操作（批量编辑字段、批量媒体、批量应用主题、批量页面显示、导出所选、批量删除）；单条新增；文本批量与 Excel 导入/导出；背景图/音乐/字体上传与指派、按成员按页上传附加图片（嵌入页面排版）；「外观」页签（基础样式 + 页面排版）；「页面」页签（页面注册表、学期（年份+春秋季）、改 key、登录页前言与样式）。写操作都先确认；删除与批量编辑类操作带 10 秒「撤销」。
 
 **批量媒体操作**：指派音乐（清空=回到「与学号同名」）、设置背景图目录（留空=学号目录）、把同一张图写入每名成员实际使用的图目录、删除某槽位专属图（回落共享图）；逐个成员顺序执行并显示进度。
 
@@ -99,8 +100,8 @@ docker compose exec -T app node scripts/set-admin.js admin --delete
 | 方法 路径 | 作用 |
 |---|---|
 | `POST /login`、`POST /logout`、`GET /session` | 登录（用户名 5 次/15 分钟、IP 10 次/15 分钟）、退出（仅退面板）、查登录态 |
-| `GET /meta` | 表头、页面注册表（`pages`/`pageKeys`/`memberPageKeys`/`storyPageKeys`）、学期 `reportYear`/`reportSeason`/`reportTerm`、默认入会日期 `defaultJoinDate`/`defaultJoinDateText`、登录页前言、大小上限、扩展名、字体预设、`media.writable` |
-| `GET /pages`、`POST /pages`、`PUT /pages/:key`、`DELETE /pages/:key` | 页面注册表列表 / 新增 / 更新（标题/类型/配置/启用）/ 删除；`POST /pages/:key/move` 调整顺序；`POST /pages/:key/rename` 安全改 key（搬迁素材/主题）；`PUT /settings` 改学期 `reportYear`/`reportSeason`/`reportTerm`、默认入会日期 `defaultJoinDate` 或登录页前言 |
+| `GET /meta` | 表头、页面注册表（`pages`/`pageKeys`/`memberPageKeys`/`storyPageKeys`）、学期 `reportYear`/`reportSeason`/`reportTerm`、默认入会日期 `defaultJoinDate`/`defaultJoinDateText`、登录页前言与样式、大小上限、扩展名、字体预设、`media.writable` |
+| `GET /pages`、`POST /pages`、`PUT /pages/:key`、`DELETE /pages/:key` | 页面注册表列表 / 新增 / 更新（标题/类型/配置/启用）/ 删除；`POST /pages/:key/move` 调整顺序；`POST /pages/:key/rename` 安全改 key（搬迁素材/主题）；`PUT /settings` 改学期 `reportYear`/`reportSeason`/`reportTerm`、默认入会日期 `defaultJoinDate`、登录页前言或登录页样式 `loginStyle` |
 | `GET /students?q=&limit=` | 成员列表，搜索用 `instr()` |
 | `POST /students` / `PUT /students/:id` / `DELETE /students/:id` | 新增 / 局部更新 / 删除（并清会话） |
 | `POST /students/batch` | 批量编辑 `set`（部门/入会日期/志愿时长/活动次数/活动记录/两次回忆/伙伴人数/学期关键词/关键词依据/部长寄语/背景图目录/背景音乐/隐藏页面（`hiddenPages` 数组）/主题）、`autoActivities`（按各人回忆名称生成活动记录）；最多 500 人 |
@@ -182,11 +183,13 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 - 旧库启动：补列、`themes`/16 页 `pages`/`settings` seed、旧 8 页 key/素材/主题排版迁移；旧主题不报 400。
 - 接口：`POST /api/login` 需姓名+学号，旧密码字段返回 400，`/api/password` 为 404；`/api/report` 含 pages/新字段/backgrounds/music/theme，并按成员 `hidden_pages` 过滤且返回 `hiddenPageKeys`；页面注册表 CRUD/排序/启停/学期（年份+春秋季）/改 key（同步成员隐藏引用）；主题 CRUD、默认/复制、删除保护（`base.text` 字体颜色归一化/校验/应用）；`/themes/fonts` 不被 `:id` 吞；字体库上传（命名、woff magic、8MB、删除后使用它的主题回退）；音乐 10MB；请求体 >12MB 413。
 - 成员隐藏页：单条/批量设置与撤销；全部隐藏启用页被拒绝；报告隐藏个人页/统一页后页数与附加图正确；删除页面清理引用、改 key 同步引用；旧 19/11 列导入保留原值、20 列表头映射、隐藏全页行报错；归档恢复保留设置。
+- 登录页样式：保存/清除背景图、颜色、登录页字体与输入框字体；公开接口返回 style；登录页刷新后生效；非法颜色、字体或背景图路径被拒绝。
+- 主题退出按钮：底色/边框/文字颜色保存后作用于最后一页「退出登录」。
 - 默认入会日期：老库启动从 02-story-start 日期初始化；页面页签保存/清空；02 页按成员实际入会日期显示、缺省回退默认日期并同步替换正文旧日期；Excel/文本入会日期留空回填；非法日期被拒绝。
 - 数据链路：赋主题 → 编辑 → 文本导入（20 列/旧 19 列/旧 11 列）→ Excel 导入 → 删除后撤销，主题与新字段不丢；导出再导入不丢；缺列继承生效。
 - 成员端：姓名+学号登录/退出；16 页动态渲染/翻页/动画/数字滚动；照片背景与暗层；音乐开关；页面注册表顺序/启停；附加图片按页插入且顺序正确；最后一个 slide 的按钮；主题颜色/字体/排版；`prefers-reduced-motion` 降级；预览模式无退出。
 - 页面排版：8 类个人页 + 统一文案页默认模板、拖动/缩放/属性/加文字/加图片/恢复默认/保存；story 占位符；结尾按钮保留。
-- 管理端：页面注册表、批量操作与撤销、批量媒体、按文件名归属、外观编辑与真实预览、提示/对话框样式。
+- 管理端：页面注册表、批量操作与撤销、批量媒体、登录页样式、按文件名归属、外观编辑与真实预览、提示/对话框样式。
 - 归档：生成 → 下载 → 上传预览 → 三类全选/单选恢复（名单/照片/音乐互不影响）→ 报告正常；损坏包/路径穿越/符号链接/超限被拒；同年覆盖确认；删除快照；`./archives` 落盘且不进数据库卷。
 - 覆盖入口：Excel/文本 `replace` 预览删除数、错误行拒绝、撤销还原；批量上传前清空成员照片/音乐，共享图与 decor 保留；并发第二次归档/恢复 409。
 - 移动端手测：iPhone/Android 字体加载无跳动、自动播放被拦、动画帧率正常。

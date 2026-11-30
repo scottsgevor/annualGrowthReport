@@ -275,6 +275,24 @@
                 <input id="t_pillTextHex" class="field" type="text" maxlength="7">
               </span>
             </label>
+            <label>退出按钮底色
+              <span class="color-row">
+                <input id="t_exitBg" class="color-input" type="color">
+                <input id="t_exitBgHex" class="field" type="text" maxlength="7">
+              </span>
+            </label>
+            <label>退出按钮边框色
+              <span class="color-row">
+                <input id="t_exitBorder" class="color-input" type="color">
+                <input id="t_exitBorderHex" class="field" type="text" maxlength="7">
+              </span>
+            </label>
+            <label>退出按钮文字颜色
+              <span class="color-row">
+                <input id="t_exitText" class="color-input" type="color">
+                <input id="t_exitTextHex" class="field" type="text" maxlength="7">
+              </span>
+            </label>
             <label>装饰颜色（音符、光点）
               <span class="color-row">
                 <input id="t_accent" class="color-input" type="color">
@@ -297,7 +315,7 @@
               <input id="t_scrim" class="range" type="range" min="0" max="0.9" step="0.05">
             </label>
           </div>
-          <p class="muted">默认字体颜色作用于标题、正文和未单独设色的排版文字，也是大数字渐变的起点；三个胶囊颜色分别控制活动标签的底色、边框和文字；大数字渐变终点仍由「大数字颜色」控制。</p>
+          <p class="muted">默认字体颜色作用于标题、正文和未单独设色的排版文字，也是大数字渐变的起点；三个胶囊颜色控制活动标签，三个退出按钮颜色控制最后一页的退出登录按钮；大数字渐变终点仍由「大数字颜色」控制。</p>
 
           <h3>动效</h3>
           <div class="toolbar">
@@ -327,6 +345,7 @@
           <div class="grid">
             <label>标题字体（大标题、大数字）<select id="t_fontDisplay" class="field"></select></label>
             <label>正文字体（行文案、寄语）<select id="t_fontBody" class="field"></select></label>
+            <label>退出按钮字体<select id="t_fontExit" class="field"></select></label>
           </div>
           <div class="toolbar">
             <label class="ghost file-picker">上传字体
@@ -353,6 +372,7 @@
             <p class="number"><span>365</span><small>天</small></p>
             <p class="sub">每一天，都算数</p>
             <p class="activity-list"><span class="activity-tag">活动标签</span><span class="activity-tag">志愿服务</span></p>
+            <button class="preview-exit" type="button">退出登录</button>
           </div>
           <p class="muted">这里实时显示修改效果，点「保存主题」后才会影响成员。切换主题会丢弃未保存的修改。</p>
         </div>
@@ -508,6 +528,83 @@
         <div class="toolbar">
           <button class="primary" type="submit">保存前言</button>
           <button id="resetLoginPreface" class="ghost" type="button">填入默认文案</button>
+        </div>
+      </form>
+
+      <form id="loginStyleForm" class="card editor" novalidate>
+        <h3>登录页样式</h3>
+        <div class="grid">
+          <label>背景渐变起点
+            <span class="color-row">
+              <input id="t_loginBgStart" class="color-input" type="color">
+              <input id="t_loginBgStartHex" class="field" type="text" maxlength="7">
+            </span>
+          </label>
+          <label>背景渐变终点
+            <span class="color-row">
+              <input id="t_loginBgEnd" class="color-input" type="color">
+              <input id="t_loginBgEndHex" class="field" type="text" maxlength="7">
+            </span>
+          </label>
+          <label>主色（小标题 / 焦点 / 按钮）
+            <span class="color-row">
+              <input id="t_loginAccent" class="color-input" type="color">
+              <input id="t_loginAccentHex" class="field" type="text" maxlength="7">
+            </span>
+          </label>
+          <label>按钮起始色
+            <span class="color-row">
+              <input id="t_loginButtonStart" class="color-input" type="color">
+              <input id="t_loginButtonStartHex" class="field" type="text" maxlength="7">
+            </span>
+          </label>
+          <label>文字颜色
+            <span class="color-row">
+              <input id="t_loginText" class="color-input" type="color">
+              <input id="t_loginTextHex" class="field" type="text" maxlength="7">
+            </span>
+          </label>
+          <label>背景图压暗颜色
+            <span class="color-row">
+              <input id="t_loginScrimColor" class="color-input" type="color">
+              <input id="t_loginScrimColorHex" class="field" type="text" maxlength="7">
+            </span>
+          </label>
+          <label>输入框背景色
+            <span class="color-row">
+              <input id="t_loginInputBg" class="color-input" type="color">
+              <input id="t_loginInputBgHex" class="field" type="text" maxlength="7">
+            </span>
+          </label>
+          <label>输入框边框色
+            <span class="color-row">
+              <input id="t_loginInputBorder" class="color-input" type="color">
+              <input id="t_loginInputBorderHex" class="field" type="text" maxlength="7">
+            </span>
+          </label>
+          <label>输入框提示文字色
+            <span class="color-row">
+              <input id="t_loginInputPlaceholder" class="color-input" type="color">
+              <input id="t_loginInputPlaceholderHex" class="field" type="text" maxlength="7">
+            </span>
+          </label>
+          <label>压暗程度 <span id="t_loginScrimValue" class="muted"></span>
+            <input id="t_loginScrim" class="range" type="range" min="0" max="0.9" step="0.05">
+          </label>
+        </div>
+        <label>登录页字体（标题 / 说明 / 按钮，留空跟随输入框字体）<select id="t_loginFont" class="field"></select></label>
+        <label>输入框字体（留空跟随登录页字体）<select id="t_loginInputFont" class="field"></select></label>
+        <div class="toolbar">
+          <label class="ghost file-picker">上传背景图
+            <input id="loginBgFile" type="file" accept=".jpg,.jpeg,.png,.webp" hidden>
+          </label>
+          <span id="loginBgName" class="muted">未设置背景图</span>
+          <button id="loginBgClear" class="ghost" type="button">清除背景图</button>
+        </div>
+        <p class="muted">背景图可选，存在装饰图目录；不设背景图时使用渐变。登录页不跟随成员主题。</p>
+        <div class="toolbar">
+          <button class="primary" type="submit">保存登录页样式</button>
+          <button id="loginStylePreview" class="ghost" type="button">打开登录页</button>
         </div>
       </form>
 

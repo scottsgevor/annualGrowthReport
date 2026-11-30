@@ -522,6 +522,10 @@ function applyTheme(theme) {
   reportScreen.style.setProperty('--pill-bg', pillCssColor(base.pillBg || base.pill, PILL_SOFT_BG));
   reportScreen.style.setProperty('--pill-border', pillCssColor(base.pillBorder || base.pill, PILL_SOFT_BORDER));
   reportScreen.style.setProperty('--pill-text', pillCssColor(base.pillText || base.pill, PILL_SOFT_TEXT));
+  reportScreen.style.setProperty('--exit-btn-bg', pillCssColor(base.exitBg, 'rgba(244, 247, 255, 0.08)'));
+  reportScreen.style.setProperty('--exit-btn-border', pillCssColor(base.exitBorder, 'rgba(244, 247, 255, 0.28)'));
+  reportScreen.style.setProperty('--exit-btn-text', pillCssColor(base.exitText, 'var(--text, #f4f7ff)'));
+  reportScreen.style.setProperty('--exit-btn-font', layoutFontFamily(base.exitFont, theme));
 
   const motion = (theme && theme.motion) || {};
   reportScreen.classList.toggle('decor-notes-off', motion.notes === false);
@@ -847,9 +851,84 @@ bgm.addEventListener('error', () => {
 
 /* ---------- 屏幕切换 ---------- */
 
+const DEFAULT_LOGIN_STYLE = {
+  bgStart: '#0d1b3e',
+  bgEnd: '#233a86',
+  accent: '#7dd3fc',
+  buttonStart: '#60a5fa',
+  text: '#f4f7ff',
+  scrimColor: '#060a14',
+  scrim: 0.45,
+  bgImage: '',
+  inputBg: '#f4f7ff',
+  inputBorder: '#f4f7ff',
+  inputPlaceholder: '#f4f7ff',
+  inputFont: null,
+  inputFontUrl: '',
+  font: null,
+  fontUrl: '',
+};
+
+function loadLoginFont(url, family, variable) {
+  if (!url || typeof FontFace === 'undefined') {
+    loginScreen.style.removeProperty(variable);
+    return;
+  }
+  const face = new FontFace(family, `url("${url}")`);
+  Promise.race([
+    face.load(),
+    new Promise((resolve, reject) => setTimeout(() => reject(new Error('字体加载超时')), 2000)),
+  ]).then(() => {
+    document.fonts.add(face);
+    loginScreen.style.setProperty(variable, `"${family}", ${FONT_FALLBACK}`);
+  }).catch(() => {
+    loginScreen.style.removeProperty(variable);
+  });
+}
+
+function loginButtonText(style) {
+  const rgb = hexToRgb(style.buttonStart) || hexToRgb(style.accent);
+  if (!rgb) return '#071021';
+  const [r, g, b] = rgb.split(',').map(Number);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.55 ? '#071021' : '#ffffff';
+}
+
+function applyLoginStyle(raw) {
+  const style = { ...DEFAULT_LOGIN_STYLE, ...(raw || {}) };
+  const accentRgb = hexToRgb(style.accent) || '125, 211, 252';
+  const textRgb = hexToRgb(style.text) || '244, 247, 255';
+  const scrimRgb = hexToRgb(style.scrimColor) || '6, 10, 20';
+  loginScreen.style.setProperty('--login-bg-start', style.bgStart);
+  loginScreen.style.setProperty('--login-bg-end', style.bgEnd);
+  loginScreen.style.setProperty('--accent', style.accent);
+  loginScreen.style.setProperty('--accent-rgb', accentRgb);
+  loginScreen.style.setProperty('--text', style.text);
+  loginScreen.style.setProperty('--text-rgb', textRgb);
+  loginScreen.style.setProperty('--text-dim', `rgba(${textRgb}, 0.72)`);
+  loginScreen.style.setProperty('--text-faint', `rgba(${textRgb}, 0.5)`);
+  loginScreen.style.setProperty('--login-btn-start', style.buttonStart);
+  loginScreen.style.setProperty('--login-btn-text', loginButtonText(style));
+  loginScreen.style.setProperty('--login-scrim-rgb', scrimRgb);
+  loginScreen.style.setProperty('--login-scrim-alpha', String(style.scrim));
+  loginScreen.style.setProperty('--login-input-bg', pillCssColor(style.inputBg, 'rgba(244, 247, 255, 0.07)'));
+  loginScreen.style.setProperty('--login-input-border', pillCssColor(style.inputBorder, 'rgba(244, 247, 255, 0.16)'));
+  loginScreen.style.setProperty('--login-input-placeholder', pillCssColor(style.inputPlaceholder, 'var(--text-faint, rgba(244, 247, 255, 0.5))'));
+  loadLoginFont(style.fontUrl, 'LoginPageFont', '--login-text-font');
+  loadLoginFont(style.inputFontUrl, 'LoginInputFont', '--login-input-font');
+  if (style.bgImage) {
+    loginScreen.classList.add('has-login-bg');
+    loginScreen.style.setProperty('--login-bg-image', `url("${style.bgImage}")`);
+  } else {
+    loginScreen.classList.remove('has-login-bg');
+    loginScreen.style.removeProperty('--login-bg-image');
+  }
+}
+
 async function loadLoginCopy() {
   try {
     const data = await request('/api/login-copy');
+    applyLoginStyle(data.style);
     const preface = typeof data.preface === 'string' ? data.preface : '';
     loginPreface.textContent = preface;
     loginPreface.hidden = preface === '';

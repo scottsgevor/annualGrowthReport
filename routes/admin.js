@@ -293,8 +293,9 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     const hasSeason = Object.prototype.hasOwnProperty.call(body, 'reportSeason');
     const hasTerm = Object.prototype.hasOwnProperty.call(body, 'reportTerm');
     const hasPreface = Object.prototype.hasOwnProperty.call(body, 'loginPreface');
+    const hasLoginStyle = Object.prototype.hasOwnProperty.call(body, 'loginStyle');
     const hasDefaultJoinDate = Object.prototype.hasOwnProperty.call(body, 'defaultJoinDate');
-    if (!hasYear && !hasSeason && !hasTerm && !hasPreface && !hasDefaultJoinDate) {
+    if (!hasYear && !hasSeason && !hasTerm && !hasPreface && !hasLoginStyle && !hasDefaultJoinDate) {
       return res.status(400).json({ error: '没有要保存的设置' });
     }
 
@@ -323,6 +324,11 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       const saved = loginCopy.setPreface(db, body.loginPreface);
       if (saved.error) return res.status(400).json({ error: saved.error });
       result.loginPreface = saved.preface;
+    }
+    if (hasLoginStyle) {
+      const saved = loginCopy.setLoginStyle(db, body.loginStyle);
+      if (saved.error) return res.status(400).json({ error: saved.error });
+      result.loginStyle = saved.style;
     }
     if (hasDefaultJoinDate) {
       const checked = pages.normalizeDefaultJoinDate(body.defaultJoinDate);

@@ -594,6 +594,18 @@ audio { width: 100%; margin-top: 4px; }
   color: var(--pill-text, var(--text-dim, rgba(244, 247, 255, 0.72)));
 }
 
+.preview-stage .preview-exit {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 6px 16px;
+  border: 1px solid var(--exit-btn-border, rgba(244, 247, 255, 0.28));
+  border-radius: 999px;
+  background: var(--exit-btn-bg, rgba(244, 247, 255, 0.08));
+  color: var(--exit-btn-text, var(--text));
+  font-family: var(--exit-btn-font, var(--preview-font-body, inherit));
+  font-size: 11px;
+}
+
 .color-row { display: flex; gap: 8px; align-items: center; }
 
 .color-input {

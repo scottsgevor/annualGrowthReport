@@ -109,9 +109,12 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// 登录页前言是公开文案，不含任何成员信息；未设置时返回默认值
+// 登录页前言与样式是公开配置，不含任何成员信息
 app.get('/api/login-copy', (req, res) => {
-  res.json({ preface: loginCopy.getPreface(db) });
+  res.json({
+    preface: loginCopy.getPreface(db),
+    style: loginCopy.getLoginStyle(db),
+  });
 });
 
 app.post('/api/login', (req, res) => {

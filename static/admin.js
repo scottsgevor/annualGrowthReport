@@ -31,6 +31,7 @@ const state = {
   reportTerm: '',
   defaultJoinDate: '',
   defaultJoinDateText: '',
+  loginStyle: null,
   editingPageKey: null,
   editorHidden: new Set(),
   pageDialog: null,
@@ -283,6 +284,8 @@ async function enterPanel() {
     $('#archiveYear').value = state.reportYear || new Date().getFullYear();
     $('#archiveSeason').value = state.reportSeason;
     $('#loginPrefaceInput').value = (state.meta.loginCopy && state.meta.loginCopy.preface) || '';
+    state.loginStyle = (state.meta.loginCopy && state.meta.loginCopy.style) || { ...DEFAULT_LOGIN_STYLE };
+    renderLoginStyleForm();
     $('#headerHint').textContent = (state.meta.headers || []).join('、');
     const memberKeys = memberPageKeyList();
     const storyKeys = storyPageKeyList();
@@ -2255,11 +2258,27 @@ $('#restoreCancelBtn').addEventListener('click', cancelRestore);
 
 const FALLBACK_FONT = 'system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
 const DEFAULT_THEME_CONFIG = {
-  base: { text: '#f4f7ff', accent: '#7dd3fc', accent2: '#bcd6ff', scrim: 0.45, scrimColor: '#060a14', pillBg: '#f4f7ff', pillBorder: '#f4f7ff', pillText: '#f4f7ff' },
+  base: { text: '#f4f7ff', accent: '#7dd3fc', accent2: '#bcd6ff', scrim: 0.45, scrimColor: '#060a14', pillBg: '#f4f7ff', pillBorder: '#f4f7ff', pillText: '#f4f7ff', exitBg: '#f4f7ff', exitBorder: '#f4f7ff', exitText: '#f4f7ff', exitFont: null },
   fonts: { display: null, body: null },
   motion: { notes: true, ambient: true },
   pages: {},
   layout: {},
+};
+
+const DEFAULT_LOGIN_STYLE = {
+  bgStart: '#0d1b3e',
+  bgEnd: '#233a86',
+  accent: '#7dd3fc',
+  buttonStart: '#60a5fa',
+  text: '#f4f7ff',
+  scrimColor: '#060a14',
+  scrim: 0.45,
+  bgImage: '',
+  inputBg: '#f4f7ff',
+  inputBorder: '#f4f7ff',
+  inputPlaceholder: '#f4f7ff',
+  inputFont: null,
+  font: null,
 };
 
 const loadedPreviewFonts = new Set();
@@ -2321,6 +2340,7 @@ async function loadThemeFonts() {
   state.themeFonts = await request('/themes/fonts');
   renderFontOptions();
   renderFontLibrary();
+  renderLoginFontOptions();
   // 字体就绪后重新应用一次，右侧预览不会停在系统默认字体
   if (state.themeDraft) updateThemePreview();
   if (isLayoutMode()) renderLayoutEditor();
@@ -2380,6 +2400,9 @@ function renderThemeEditor() {
   setColorInputs('pillBg', config.base.pillBg || config.base.pill || '#f4f7ff');
   setColorInputs('pillBorder', config.base.pillBorder || config.base.pill || '#f4f7ff');
   setColorInputs('pillText', config.base.pillText || config.base.pill || '#f4f7ff');
+  setColorInputs('exitBg', config.base.exitBg || '#f4f7ff');
+  setColorInputs('exitBorder', config.base.exitBorder || '#f4f7ff');
+  setColorInputs('exitText', config.base.exitText || '#f4f7ff');
   setColorInputs('accent', config.base.accent);
   setColorInputs('accent2', config.base.accent2);
   setColorInputs('scrimColor', config.base.scrimColor);
@@ -2408,7 +2431,7 @@ function setDraftColor(name, value) {
   updateThemePreview();
 }
 
-for (const name of ['text', 'pillBg', 'pillBorder', 'pillText', 'accent', 'accent2', 'scrimColor']) {
+for (const name of ['text', 'pillBg', 'pillBorder', 'pillText', 'exitBg', 'exitBorder', 'exitText', 'accent', 'accent2', 'scrimColor']) {
   $(`#t_${name}`).addEventListener('input', (event) => {
     $(`#t_${name}Hex`).value = event.target.value.toUpperCase();
     setDraftColor(name, event.target.value);
@@ -2578,6 +2601,25 @@ function renderFontOptions() {
       state.themeDraft.fonts[slot] = null;
     }
   }
+
+  const exitSelect = $('#t_fontExit');
+  const exitCurrent = state.themeDraft.base.exitFont || '';
+  exitSelect.textContent = '';
+  exitSelect.append(new Option('系统默认', ''));
+  exitSelect.append(new Option('跟随标题字体', 'display'));
+  exitSelect.append(new Option('跟随正文字体', 'body'));
+  for (const preset of presets) exitSelect.append(new Option(preset.name, preset.id));
+  if (uploads.length > 0) {
+    const group = document.createElement('optgroup');
+    group.label = '上传字体';
+    for (const font of uploads) group.append(new Option(font.name, font.id));
+    exitSelect.append(group);
+  }
+  exitSelect.value = exitCurrent;
+  if (exitSelect.value !== exitCurrent) {
+    exitSelect.value = '';
+    state.themeDraft.base.exitFont = null;
+  }
 }
 
 function renderFontLibrary() {
@@ -2611,6 +2653,11 @@ for (const slot of ['display', 'body']) {
     updateThemePreview();
   });
 }
+$('#t_fontExit').addEventListener('change', (event) => {
+  if (!state.themeDraft) return;
+  state.themeDraft.base.exitFont = event.target.value || null;
+  updateThemePreview();
+});
 
 $('#t_fontUploadFile').addEventListener('change', async (event) => {
   const file = event.target.files && event.target.files[0];
@@ -2698,6 +2745,13 @@ function updateThemePreview() {
   stage.style.setProperty('--pill-bg', pillCssColor(base.pillBg || base.pill, PILL_SOFT_BG));
   stage.style.setProperty('--pill-border', pillCssColor(base.pillBorder || base.pill, PILL_SOFT_BORDER));
   stage.style.setProperty('--pill-text', pillCssColor(base.pillText || base.pill, PILL_SOFT_TEXT));
+  stage.style.setProperty('--exit-btn-bg', pillCssColor(base.exitBg, 'rgba(244, 247, 255, 0.08)'));
+  stage.style.setProperty('--exit-btn-border', pillCssColor(base.exitBorder, 'rgba(244, 247, 255, 0.28)'));
+  stage.style.setProperty('--exit-btn-text', pillCssColor(base.exitText, 'var(--text, #f4f7ff)'));
+  if (base.exitFont === 'display') stage.style.setProperty('--exit-btn-font', 'var(--preview-font-display, inherit)');
+  else if (base.exitFont === 'body') stage.style.setProperty('--exit-btn-font', 'var(--preview-font-body, inherit)');
+  else if (base.exitFont) applyPreviewFont(stage, 'exit', base.exitFont);
+  else stage.style.setProperty('--exit-btn-font', FALLBACK_FONT);
   stage.style.setProperty('--accent', base.accent);
   stage.style.setProperty('--accent-2', base.accent2);
   stage.style.setProperty('--scrim-rgb', hexToRgb(base.scrimColor) || '6, 10, 20');
@@ -2707,9 +2761,9 @@ function updateThemePreview() {
 }
 
 async function applyPreviewFont(stage, slot, choice) {
-  const variable = slot === 'display' ? '--preview-font-display' : '--preview-font-body';
-  const family = slot === 'display' ? 'ThemePreviewDisplay' : 'ThemePreviewBody';
-  const url = fontUrlFor(choice, slot);
+  const variable = slot === 'display' ? '--preview-font-display' : slot === 'body' ? '--preview-font-body' : '--exit-btn-font';
+  const family = slot === 'display' ? 'ThemePreviewDisplay' : slot === 'body' ? 'ThemePreviewBody' : 'ThemePreviewExit';
+  const url = fontUrlFor(choice, slot === 'exit' ? 'body' : slot);
   if (!url) {
     stage.style.setProperty(variable, FALLBACK_FONT);
     return;
@@ -3793,6 +3847,8 @@ async function refreshAfterPages() {
   state.reportSeason = state.meta.reportSeason || 'fall';
   state.defaultJoinDate = state.meta.defaultJoinDate || '';
   state.defaultJoinDateText = state.meta.defaultJoinDateText || '';
+  state.loginStyle = (state.meta.loginCopy && state.meta.loginCopy.style) || { ...DEFAULT_LOGIN_STYLE };
+  renderLoginStyleForm();
   $('#reportYearInput').value = state.reportYear;
   $('#reportSeason').value = state.reportSeason;
   $('#defaultJoinDateInput').value = state.defaultJoinDate;
@@ -3914,6 +3970,138 @@ $('#defaultJoinDateForm').addEventListener('submit', async (event) => {
 $('#resetLoginPreface').addEventListener('click', () => {
   const copy = (state.meta && state.meta.loginCopy) || {};
   $('#loginPrefaceInput').value = copy.defaultPreface || '';
+});
+
+/* ---------- 登录页样式 ---------- */
+
+const LOGIN_COLOR_FIELDS = [
+  ['loginBgStart', 'bgStart'],
+  ['loginBgEnd', 'bgEnd'],
+  ['loginAccent', 'accent'],
+  ['loginButtonStart', 'buttonStart'],
+  ['loginText', 'text'],
+  ['loginScrimColor', 'scrimColor'],
+  ['loginInputBg', 'inputBg'],
+  ['loginInputBorder', 'inputBorder'],
+  ['loginInputPlaceholder', 'inputPlaceholder'],
+];
+
+function currentLoginStyle() {
+  return { ...DEFAULT_LOGIN_STYLE, ...(state.loginStyle || {}) };
+}
+
+function fillLoginFontSelect(select, current, key) {
+  const fonts = state.themeFonts;
+  const presets = (fonts && fonts.presets) || (state.meta && state.meta.fontPresets) || [];
+  const uploads = (fonts && fonts.uploads) || [];
+  select.textContent = '';
+  select.append(new Option('系统默认', ''));
+  for (const preset of presets) select.append(new Option(preset.name, preset.id));
+  if (uploads.length > 0) {
+    const group = document.createElement('optgroup');
+    group.label = '上传字体';
+    for (const font of uploads) group.append(new Option(font.name, font.id));
+    select.append(group);
+  }
+  select.value = current;
+  if (select.value !== current) {
+    if (!fonts && current) {
+      // 字体库还没加载完，先保留当前选择，等加载完成再校验
+      select.append(new Option('当前字体', current));
+      select.value = current;
+    } else {
+      select.value = '';
+      if (state.loginStyle) state.loginStyle[key] = null;
+    }
+  }
+}
+
+function renderLoginFontOptions() {
+  if (!state.loginStyle) return;
+  fillLoginFontSelect($('#t_loginFont'), state.loginStyle.font || '', 'font');
+  fillLoginFontSelect($('#t_loginInputFont'), state.loginStyle.inputFont || '', 'inputFont');
+}
+
+function renderLoginStyleForm() {
+  const style = currentLoginStyle();
+  for (const [name, key] of LOGIN_COLOR_FIELDS) setColorInputs(name, style[key]);
+  $('#t_loginScrim').value = String(style.scrim);
+  $('#t_loginScrimValue').textContent = Number(style.scrim).toFixed(2);
+  $('#loginBgName').textContent = style.bgImage
+    ? `当前背景图：${style.bgImage.split('/').pop()}`
+    : '未设置背景图';
+  renderLoginFontOptions();
+}
+
+function readLoginStyleForm() {
+  const style = currentLoginStyle();
+  for (const [name, key] of LOGIN_COLOR_FIELDS) {
+    style[key] = ($(`#t_${name}Hex`).value.trim() || $(`#t_${name}`).value || style[key]).toLowerCase();
+  }
+  style.scrim = Number($('#t_loginScrim').value);
+  style.font = $('#t_loginFont').value || null;
+  style.inputFont = $('#t_loginInputFont').value || null;
+  return style;
+}
+
+for (const [name] of LOGIN_COLOR_FIELDS) {
+  $(`#t_${name}`).addEventListener('input', (event) => {
+    $(`#t_${name}Hex`).value = event.target.value.toUpperCase();
+  });
+  $(`#t_${name}Hex`).addEventListener('input', (event) => {
+    const value = event.target.value.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(value)) $(`#t_${name}`).value = value;
+  });
+}
+
+$('#t_loginScrim').addEventListener('input', (event) => {
+  $('#t_loginScrimValue').textContent = Number(event.target.value).toFixed(2);
+});
+
+$('#loginStyleForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const style = readLoginStyleForm();
+  try {
+    const data = await request('/settings', { method: 'PUT', body: { loginStyle: style } });
+    state.loginStyle = data.loginStyle;
+    renderLoginStyleForm();
+    toast('登录页样式已保存');
+  } catch (error) {
+    if (error.status === 401) return showLogin('登录已过期，请重新登录');
+    showError(error);
+  }
+});
+
+$('#loginBgFile').addEventListener('change', async (event) => {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  const extensions = (state.meta && state.meta.extensions && state.meta.extensions.image) || ['.jpg', '.jpeg', '.png', '.webp'];
+  const ext = (file.name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+  if (!extensions.includes(ext)) return alertDialog(`只支持 ${extensions.join(' / ')} 格式`);
+  const limit = (state.meta && state.meta.limits && state.meta.limits.image) || 5 * 1024 * 1024;
+  if (file.size > limit) return alertDialog(`背景图不能超过 ${Math.round(limit / 1024 / 1024)}MB`);
+  try {
+    const name = `login-bg-${Date.now()}${ext}`;
+    const result = await upload({ kind: 'decor', dir: '', name, file });
+    const url = (result.file && result.file.url ? result.file.url : `/images/decor/${name}`).split('?')[0];
+    state.loginStyle = { ...readLoginStyleForm(), bgImage: url };
+    renderLoginStyleForm();
+    toast('背景图已上传，点击「保存登录页样式」后生效');
+  } catch (error) {
+    if (error.status === 401) return showLogin('登录已过期，请重新登录');
+    showError(error);
+  }
+});
+
+$('#loginBgClear').addEventListener('click', () => {
+  state.loginStyle = { ...readLoginStyleForm(), bgImage: '' };
+  renderLoginStyleForm();
+  toast('背景图已清除，保存样式后生效', { type: 'info' });
+});
+
+$('#loginStylePreview').addEventListener('click', () => {
+  window.open('/', '_blank', 'noopener');
 });
 $('#loginCopyForm').addEventListener('submit', async (event) => {
   event.preventDefault();
