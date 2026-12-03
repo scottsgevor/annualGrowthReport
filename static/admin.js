@@ -2391,10 +2391,12 @@ function renderThemeEditor() {
   if (!theme) {
     state.themeDraft = null;
     $('#themeMeta').textContent = '还没有主题，点「新建」创建一个';
+    layoutHistoryReset();
     return;
   }
 
   state.themeDraft = JSON.parse(JSON.stringify(theme.config));
+  layoutHistoryReset();
   const config = state.themeDraft;
   $('#t_name').value = theme.name;
   setColorInputs('text', config.base.text || '#f4f7ff');
@@ -3000,6 +3002,86 @@ const layoutId = () => `e-${Date.now().toString(36)}-${Math.random().toString(36
 const clampLayout = (value, min, max) => Math.min(Math.max(value, min), max);
 const isLayoutMode = () => state.themeMode === 'layout';
 
+const LAYOUT_HISTORY_LIMIT = 50;
+const LAYOUT_HISTORY_MERGE_MS = 400;
+let layoutUndoStack = [];
+let layoutRedoStack = [];
+let layoutMerge = null;
+let layoutGestureActive = false;
+
+function layoutSnapshot() {
+  return {
+    pageKey: state.layoutPageKey,
+    elements: JSON.parse(JSON.stringify(layoutPageElements())),
+    selectedId: state.layoutSelectedId,
+  };
+}
+
+function syncLayoutHistoryButtons() {
+  const undo = $('#layoutUndo');
+  const redo = $('#layoutRedo');
+  if (undo) undo.disabled = layoutUndoStack.length === 0;
+  if (redo) redo.disabled = layoutRedoStack.length === 0;
+}
+
+function layoutHistoryRecord(snapshot) {
+  layoutUndoStack.push(snapshot);
+  if (layoutUndoStack.length > LAYOUT_HISTORY_LIMIT) layoutUndoStack.shift();
+  layoutRedoStack = [];
+  layoutMerge = null;
+  syncLayoutHistoryButtons();
+}
+
+function layoutHistoryPush() {
+  layoutHistoryRecord(layoutSnapshot());
+}
+
+function layoutHistoryTouch(field) {
+  const key = `${state.layoutPageKey}|${state.layoutSelectedId}|${field}`;
+  const now = Date.now();
+  if (layoutMerge && layoutMerge.key === key && now - layoutMerge.at < LAYOUT_HISTORY_MERGE_MS) {
+    layoutMerge.at = now;
+    return;
+  }
+  layoutHistoryRecord(layoutSnapshot());
+  layoutMerge = { key, at: now };
+}
+
+function layoutHistoryRestore(snapshot) {
+  state.layoutPageKey = snapshot.pageKey;
+  setLayoutPageElements(snapshot.pageKey, JSON.parse(JSON.stringify(snapshot.elements)));
+  state.layoutSelectedId = snapshot.selectedId || '';
+  renderLayoutEditor();
+  setLayoutSideTab(state.layoutSelectedId ? 'props' : 'list');
+}
+
+function layoutHistoryUndo() {
+  if (layoutGestureActive || layoutUndoStack.length === 0) return;
+  const current = layoutSnapshot();
+  const target = layoutUndoStack.pop();
+  layoutRedoStack.push(current);
+  if (layoutRedoStack.length > LAYOUT_HISTORY_LIMIT) layoutRedoStack.shift();
+  layoutMerge = null;
+  layoutHistoryRestore(target);
+}
+
+function layoutHistoryRedo() {
+  if (layoutGestureActive || layoutRedoStack.length === 0) return;
+  const current = layoutSnapshot();
+  const target = layoutRedoStack.pop();
+  layoutUndoStack.push(current);
+  if (layoutUndoStack.length > LAYOUT_HISTORY_LIMIT) layoutUndoStack.shift();
+  layoutMerge = null;
+  layoutHistoryRestore(target);
+}
+
+function layoutHistoryReset() {
+  layoutUndoStack = [];
+  layoutRedoStack = [];
+  layoutMerge = null;
+  syncLayoutHistoryButtons();
+}
+
 function layoutPageElements(key = state.layoutPageKey) {
   const page = state.themeDraft && state.themeDraft.layout && state.themeDraft.layout[key];
   return page && Array.isArray(page.elements) ? page.elements : [];
@@ -3132,6 +3214,7 @@ function addLayoutExtra() {
   while (used.has(slot)) slot += 1;
   const defaults = defaultExtraSlots(currentLayoutPage(), elements);
   const element = makeExtraElement(slot, defaults.find(item => item.slot === slot));
+  layoutHistoryPush();
   elements.push(element);
   state.layoutSelectedId = element.id;
   renderLayoutEditor();
@@ -3147,6 +3230,7 @@ function fillLayoutExtras() {
   const used = new Set(elements.filter(element => element.type === 'extra').map(element => element.slot));
   const added = defaults.filter(item => !used.has(item.slot));
   if (added.length === 0) return toast('图片槽位已经齐了', { type: 'info' });
+  layoutHistoryPush();
   for (const item of added) elements.push(makeExtraElement(item.slot, item));
   state.layoutSelectedId = elements[elements.length - 1].id;
   renderLayoutEditor();
@@ -3330,6 +3414,8 @@ function startLayoutDrag(event, element, node) {
   renderLayoutProperties();
   setLayoutSideTab('props');
 
+  const before = layoutSnapshot();
+  layoutGestureActive = true;
   const rect = $('#layoutCanvas').getBoundingClientRect();
   const scale = rect.width / LAYOUT_W || 1;
   const startX = event.clientX;
@@ -3350,6 +3436,8 @@ function startLayoutDrag(event, element, node) {
     node.removeEventListener('pointermove', onMove);
     node.removeEventListener('pointerup', onEnd);
     node.removeEventListener('pointercancel', onEnd);
+    layoutGestureActive = false;
+    if (moved && JSON.stringify(before.elements) !== JSON.stringify(layoutPageElements())) layoutHistoryRecord(before);
     if (moved) renderLayoutEditor();
   };
   node.addEventListener('pointermove', onMove);
@@ -3358,6 +3446,8 @@ function startLayoutDrag(event, element, node) {
 }
 
 function startLayoutResize(event, element, node, handle) {
+  const before = layoutSnapshot();
+  layoutGestureActive = true;
   const rect = $('#layoutCanvas').getBoundingClientRect();
   const scale = rect.width / LAYOUT_W || 1;
   const startX = event.clientX;
@@ -3380,6 +3470,8 @@ function startLayoutResize(event, element, node, handle) {
     handle.removeEventListener('pointermove', onMove);
     handle.removeEventListener('pointerup', onEnd);
     handle.removeEventListener('pointercancel', onEnd);
+    layoutGestureActive = false;
+    if (moved && JSON.stringify(before.elements) !== JSON.stringify(layoutPageElements())) layoutHistoryRecord(before);
     if (moved) renderLayoutEditor();
   };
   handle.addEventListener('pointermove', onMove);
@@ -3538,7 +3630,14 @@ function renderLayoutProperties() {
 function updateSelectedLayoutElement(patch) {
   const element = selectedLayoutElement();
   if (!element) return;
-  Object.assign(element, patch);
+  const changed = {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (element[key] !== value) changed[key] = value;
+  }
+  const fields = Object.keys(changed).sort();
+  if (fields.length === 0) return;
+  layoutHistoryTouch(fields.join('+'));
+  Object.assign(element, changed);
   renderLayoutCanvas();
   renderLayoutElementList();
 }
@@ -3564,6 +3663,7 @@ function renderLayoutEditor() {
   if (state.meta && state.meta.pageKeys) {
     $('#layoutMeta').textContent += ` · 占位符：${LAYOUT_PLACEHOLDERS.map(key => `{{${key}}}`).join(' ')}`;
   }
+  syncLayoutHistoryButtons();
 }
 
 async function loadLayoutPreview(force = false) {
@@ -3597,6 +3697,7 @@ async function resetLayout() {
   const page = currentLayoutPage();
   if (!page) return;
   if (!await confirmDialog('恢复默认排版会丢弃这一页的自定义调整，回到当前默认样式（保存主题后生效）。', { title: '恢复默认排版', confirmText: '恢复', danger: true })) return;
+  layoutHistoryPush();
   setLayoutPageElements(state.layoutPageKey, defaultLayoutTemplate(page));
   state.layoutSelectedId = '';
   renderLayoutEditor();
@@ -3612,6 +3713,7 @@ function addLayoutText() {
     color: '#f4f7ff', align: 'center', lineHeight: 1.4, opacity: 1, z: 1,
   };
   const elements = layoutPageElements();
+  layoutHistoryPush();
   elements.push(element);
   setLayoutPageElements(state.layoutPageKey, elements);
   state.layoutSelectedId = element.id;
@@ -3635,6 +3737,7 @@ async function addLayoutImage(file) {
       src, fit: 'contain', radius: 0, opacity: 1, z: 1,
     };
     const elements = layoutPageElements();
+    layoutHistoryPush();
     elements.push(element);
     setLayoutPageElements(state.layoutPageKey, elements);
     state.layoutSelectedId = element.id;
@@ -3684,6 +3787,8 @@ $('#layoutPage').addEventListener('change', (event) => {
   renderLayoutEditor();
 });
 $('#layoutResetBtn').addEventListener('click', resetLayout);
+$('#layoutUndo').addEventListener('click', layoutHistoryUndo);
+$('#layoutRedo').addEventListener('click', layoutHistoryRedo);
 $('#layoutAddText').addEventListener('click', addLayoutText);
 $('#layoutAddExtra').addEventListener('click', addLayoutExtra);
 $('#layoutFillExtras').addEventListener('click', fillLayoutExtras);
@@ -3699,6 +3804,7 @@ $('#layoutAddImage').addEventListener('change', (event) => {
 $('#layoutDelete').addEventListener('click', () => {
   const element = selectedLayoutElement();
   if (!element) return;
+  layoutHistoryPush();
   setLayoutPageElements(state.layoutPageKey, layoutPageElements().filter(item => item.id !== element.id));
   state.layoutSelectedId = '';
   renderLayoutEditor();
@@ -3707,6 +3813,7 @@ $('#layoutDelete').addEventListener('click', () => {
 $('#layoutDuplicate').addEventListener('click', () => {
   const element = selectedLayoutElement();
   if (!element) return;
+  layoutHistoryPush();
   const copy = { ...element, id: layoutId(), x: element.x + 12, y: element.y + 12 };
   const elements = layoutPageElements();
   elements.push(copy);
@@ -3779,6 +3886,21 @@ $('#layoutX').addEventListener('change', (event) => commitLayoutBox('x', event.t
 $('#layoutY').addEventListener('change', (event) => commitLayoutBox('y', event.target.value));
 $('#layoutW').addEventListener('change', (event) => commitLayoutBox('w', event.target.value));
 $('#layoutH').addEventListener('change', (event) => commitLayoutBox('h', event.target.value));
+
+document.addEventListener('keydown', (event) => {
+  if (!isLayoutMode()) return;
+  if (event.isComposing || event.altKey) return;
+  if (!(event.ctrlKey || event.metaKey)) return;
+  const key = String(event.key || '').toLowerCase();
+  const code = String(event.code || '');
+  const isRedoKey = key === 'y' || code === 'KeyY';
+  if (key !== 'z' && code !== 'KeyZ' && !isRedoKey) return;
+  if (!$('#dialogOverlay').hidden) return;
+  if (event.target && event.target.id === 'layoutStoryBody') return;
+  event.preventDefault();
+  if (isRedoKey || event.shiftKey) layoutHistoryRedo();
+  else layoutHistoryUndo();
+});
 
 $('#previewStudent').addEventListener('change', () => {
   state.previewStudentId = $('#previewStudent').value;
