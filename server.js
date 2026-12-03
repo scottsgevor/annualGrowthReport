@@ -16,6 +16,8 @@ const COOKIE_NAME = 'report.sid';
 const ADMIN_COOKIE_NAME = 'report.admin.sid';
 const STUDENT_SESSION_MS = 1000 * 60 * 60 * 24 * 7;
 const ADMIN_SESSION_MS = 1000 * 60 * 60 * 12;
+// 线上经 nginx HTTPS 反代，cookie 默认只走加密连接；本地直接 node server.js 调试时传 COOKIE_SECURE=false
+const COOKIE_SECURE = process.env.COOKIE_SECURE !== 'false';
 
 if (!SESSION_SECRET) {
   console.error('缺少环境变量 SESSION_SECRET，拒绝启动');
@@ -45,12 +47,12 @@ const sessionBase = { secret: SESSION_SECRET, store: sessionStore, resave: false
 const adminSession = session({
   ...sessionBase,
   name: ADMIN_COOKIE_NAME,
-  cookie: { httpOnly: true, sameSite: 'lax', secure: false, maxAge: ADMIN_SESSION_MS },
+  cookie: { httpOnly: true, sameSite: 'lax', secure: COOKIE_SECURE, maxAge: ADMIN_SESSION_MS },
 });
 const studentSession = session({
   ...sessionBase,
   name: COOKIE_NAME,
-  cookie: { httpOnly: true, sameSite: 'lax', secure: false, maxAge: STUDENT_SESSION_MS },
+  cookie: { httpOnly: true, sameSite: 'lax', secure: COOKIE_SECURE, maxAge: STUDENT_SESSION_MS },
 });
 
 // 管理接口自带 body 解析（上限更高），必须挂在全局 express.json() 之前，
@@ -158,7 +160,7 @@ app.get('/api/report', (req, res) => {
 app.post('/api/logout', (req, res) => {
   req.session.destroy(err => {
     if (err) return res.status(500).json({ error: '退出失败' });
-    res.clearCookie(COOKIE_NAME);
+    res.clearCookie(COOKIE_NAME, { httpOnly: true, sameSite: 'lax', secure: COOKIE_SECURE });
     res.json({ success: true });
   });
 });

@@ -45,3 +45,6 @@ Thumbs.db
 
 # 年度归档包（体积大，独立于数据库卷备份）
 archives/
+
+# TLS 证书与 ACME 账户（含私钥，不入库）
+certbot/

@@ -142,7 +142,7 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 
 ## 7. 部署与运维
 
-**Compose**：`report-app`（容器内 3000，不映射端口）+ `report-nginx`（`${HTTP_PORT}:80`，当前 80）。`app` 挂载数据卷 `sqlite_data:/app/data`、`./import`、`./static`（**读写**）、`${ARCHIVE_HOST_DIR:-./archives}:/app/archives`（归档包，独立于数据库卷）；`nginx` 挂载 `./nginx`（目录）与 `./static`（只读）。上传文件属主是 root，宿主机原地覆盖会 EACCES，先删/`mv` 或 `sudo chown`。`app.build.network: host`（容器 bridge 无 IPv6 路由，构建期借用宿主机网络）。
+**Compose**：`report-app`（容器内 3000，不映射端口）+ `report-nginx`（`${HTTP_PORT:-80}:80`、`${HTTPS_PORT:-443}:443`）+ 一次性 `acme` 服务（`profiles: ["acme"]`，镜像 `acme-sh:local`，只在签发/续期时用 `docker compose --profile acme run` 调用）。`app` 挂载数据卷 `sqlite_data:/app/data`、`./import`、`./static`（**读写**）、`${ARCHIVE_HOST_DIR:-./archives}:/app/archives`（归档包，独立于数据库卷）；`nginx` 挂载 `./nginx`（目录）、`./static`（只读）、`./certbot/conf:/etc/letsencrypt:ro`、`./certbot/www:/var/www/certbot:ro`；`acme` 挂载 `./certbot/conf:/acme.sh`。acme.sh 镜像默认 `AUTO_UPGRADE=1` 会尝试连 GitHub 升级（本网络不稳定），compose 与 `certbot/conf/account.conf` 均已设为 0。上传文件属主是 root，宿主机原地覆盖会 EACCES，先删/`mv` 或 `sudo chown`。`app.build.network: host`（容器 bridge 无 IPv6 路由，构建期借用宿主机网络）。
 
 **镜像**：`node:24.22.1-alpine` 多阶段构建，`npm ci --omit=dev --ignore-scripts`，运行阶段只拷贝依赖与代码。Docker Hub 直连不可达，用 `docker.m.daocloud.io` 拉取后 retag；npm 走 `registry.npmmirror.com`；better-sqlite3 自带 musl 预编译，无需编译工具链；SheetJS 用 `vendor/xlsx-0.20.3.tgz` 的 `file:` 依赖。
 
@@ -151,14 +151,15 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 - 静态托管 + `/api` 反代（`proxy_read_timeout 300s`）；**不做 SPA 回退**（`try_files ... =404`），避免把漏文件伪装成 200 HTML。入口文件（`/`、`app.js`、`style.css`）带 `Cache-Control: no-cache`，避免成员端拿旧脚本。
 - `/admin`、`/admin/` → 301 `/admin.html`；面板三文件 `no-cache`。
 - `/images/`、`/music/`、`/fonts/` 30 天缓存；`/fonts/` 无需 types 块（nginx 自带 woff/woff2）。**location 里写了 `add_header` 就不再继承上层，必须 include 安全头片段**。
+- **HTTPS**：80 只做 `location / { return 301 https://clab.foliagepeer.cn$request_uri; }`（`/.well-known/acme-challenge/` 逃生口必须放在 location 里，server 级 return 会抢在 location 匹配前）；443 承载其余全部配置，`listen 443 ssl; http2 on;`，TLSv1.2/1.3；Let's Encrypt 已停 OCSP，不启用 stapling。证书在 `./certbot/conf/live/clab.foliagepeer.cn/`（DNS-01 签发，私钥 600 root）。
 - 安全头：nosniff、X-Frame-Options、Referrer-Policy、CSP（`default-src 'self'`，`script-src 'self'`，样式允许内联）。
-- `keepalive_timeout 300s`；`client_max_body_size 12m` + JSON 413（音乐 10MB 需留余量）；gzip 仅文本类，`/api` 与图片显式关闭；HSTS 等 HTTPS 落地再加。
+- `keepalive_timeout 300s`；`client_max_body_size 12m` + JSON 413（音乐 10MB 需留余量）；gzip 仅文本类，`/api` 与图片显式关闭；HSTS `max-age=15552000`（180 天，不加 includeSubDomains/preload），片段只在 443 server 引用，HTTP 响应不带 HSTS。
 
-**常用命令**：部署/重建 `docker compose up -d --build`；看日志 `docker compose logs -f app`；改 nginx 后 `docker compose exec nginx nginx -s reload`；改前端静态文件直接刷新，无需重启；停止 `docker compose down`；备份数据库 `docker run --rm -v sqlite_data:/data -v $(pwd):/backup alpine tar cvf /backup/backup.tar /data`。归档包不在数据库卷内，需单独备份/轮转 `./archives`（或把 `ARCHIVE_HOST_DIR` 指到另一块盘）。
+**常用命令**：部署/重建 `docker compose up -d --build`；看日志 `docker compose logs -f app`；改 nginx 后 `docker compose exec nginx nginx -s reload`；改前端静态文件直接刷新，无需重启；停止 `docker compose down`；备份数据库 `docker run --rm -v sqlite_data:/data -v $(pwd):/backup alpine tar cvf /backup/backup.tar /data`。证书手动续期 `docker compose --profile acme run --rm -T acme --cron`（systemd timer `annual-report-cert-renew.timer` 每天 03:17 跑 `scripts/renew-cert.sh`，`deploy/` 下有 unit，需 root 安装）；`./certbot/conf` 含账户与私钥，需随备份（root 权限）。归档包不在数据库卷内，需单独备份/轮转 `./archives`（或把 `ARCHIVE_HOST_DIR` 指到另一块盘）。
 
 **目录**：`server.js`（入口）/ `db.js`（建库迁移）/ `session-store.js` / `rate-limit.js` / `lib/student-records.js`（成员规则）/ `lib/media.js`（资源解析与写入）/ `lib/themes.js`（主题）/ `lib/undo-buffer.js` / `routes/admin.js` / `scripts/*`；`static/` 含页面、`vendor/`、`images/`（不入库）、`music/`（不入库）、`fonts/presets/`（入库）与 `fonts/custom/`（不入库，随宿主机 `static/` 备份）。
 
-**当前环境**：Debian 13，内网 `10.129.246.40`，站点 HTTP 80；frpc 隧道不通，暂无公网入口；HTTPS 未启用。
+**当前环境**：Debian 13，内网 `10.129.246.40`，站点 HTTPS（`https://clab.foliagepeer.cn/`，80 自动 301 到 443；证书 Let's Encrypt DNS-01 签发，续期 timer 需 root 安装）；frpc 隧道不通，暂无公网入口。
 
 ## 8. 关键实现约束（改动时勿破坏）
 
@@ -169,6 +170,7 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 - **上传安全**：扩展名白名单 + 文件名白名单 + `path.resolve` 前缀断言 + 临时文件 rename；同名默认 409，`overwrite=1` 才覆盖；同基名高优先级格式会遮蔽，响应 `shadows` 指出；资源 URL 一律带 `?v=<mtime>-<size>`。
 - **字体**：预设 5 款 OFL 子集字（ASCII + 常用标点 + GB2312 一级字 3755 + 界面文案，约 4200 字；生僻字逐字回退系统字体）入库，重新生成用 `scripts/subset-font-presets.py`（需 fonttools + brotli）；管理员上传的字体进入**字体库**（`static/fonts/custom/<uuid>.(woff2|woff)` + `index.json` 元数据，单文件 8MB），每个是独立条目，可分别选为标题/正文字体，删除只影响使用它的主题；`fonts/custom/` **不入库**（运行素材，随宿主机 `static/` 备份）。旧版 `'custom'` 两槽位仅保留读取兼容。
 - **会话**：管理员与成员使用**独立 cookie**（`report.admin.sid` / `report.sid`），登录/退出互不影响；`/api/admin/logout` 只销毁管理会话，`/api/logout` 只销毁成员会话。预览窗口不得调用 `/api/logout`、不得写音乐偏好；非管理员带预览参数回落登录页。
+- **TLS/证书**：443 依赖 `certbot/conf/live/clab.foliagepeer.cn/` 证书，缺证书时 nginx 启动失败——换机/重装先签发再启 443；两套 cookie 的 `secure` 默认 true，依赖 `trust proxy` 与 nginx `X-Forwarded-Proto`，本地纯 HTTP 调试用 `COOKIE_SECURE=false`；`clearCookie` 需带同样属性。
 - **撤销**：`lib/undo-buffer.js` 内存快照，15 分钟 / 20 条上限，重启清空；媒体文件删除不可撤销。
 - **页面注册表**：`pages` 表是唯一页面来源（`lib/pages.js`）；16 页由 8 个人页 + 8 个 story 页组成，story 文案在 `pages.config`；`/meta`/`/media`/`/api/report`/主题排版页下拉都从注册表取；页面 key 就是背景槽位名，`POST /pages/:key/rename` 会同步搬迁共享图/成员图/附加图/主题 key，并改写成员 `hidden_pages`；`DELETE /pages/:key` 会清理成员隐藏引用；旧 key 通过 `media.BACKGROUND_ALIASES` 回退。统一页只用共享背景，不接受成员专属图/附加图；story 可以进入主题 layout，默认排版用 story 占位符绑定页面文案，`extra` 槽位忽略。
 - **成员隐藏页面**：`lib/student-records.js` 的 `parseHiddenPages` 是唯一解析入口；`UPSERT_SQL`、`RECORD_FIELDS`、`DB_COLUMN_HEADERS` 三处必须同步，否则编辑/撤销/归档恢复会丢隐藏设置；`buildReport` 过滤后若为空回退全部启用页；至少保留一个启用页可见（管理端接口 strict 校验）。
@@ -188,6 +190,7 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 - 默认入会日期：老库启动从 02-story-start 日期初始化；页面页签保存/清空；02 页按成员实际入会日期显示、缺省回退默认日期并同步替换正文旧日期；Excel/文本入会日期留空回填；非法日期被拒绝。
 - 数据链路：赋主题 → 编辑 → 文本导入（20 列/旧 19 列/旧 11 列）→ Excel 导入 → 删除后撤销，主题与新字段不丢；导出再导入不丢；缺列继承生效。
 - 成员端：姓名+学号登录/退出；16 页动态渲染/翻页/动画/数字滚动；照片背景与暗层；音乐开关；页面注册表顺序/启停；附加图片按页插入且顺序正确；最后一个 slide 的按钮；主题颜色/字体/排版；`prefers-reduced-motion` 降级；预览模式无退出。
+- HTTPS：80 全站 301 到 `https://clab.foliagepeer.cn`（IP/异 Host 也收敛）；证书链可信、HSTS 仅 HTTPS 下发；成员/管理员登录 cookie 带 `Secure`；`acme --cron` 与续期 timer 正常。
 - 页面排版：8 类个人页 + 统一文案页默认模板、拖动/缩放/属性/加文字/加图片/恢复默认/保存；story 占位符；结尾按钮保留。
 - 管理端：页面注册表、批量操作与撤销、批量媒体、登录页样式、按文件名归属、外观编辑与真实预览、提示/对话框样式。
 - 归档：生成 → 下载 → 上传预览 → 三类全选/单选恢复（名单/照片/音乐互不影响）→ 报告正常；损坏包/路径穿越/符号链接/超限被拒；同年覆盖确认；删除快照；`./archives` 落盘且不进数据库卷。

@@ -40,18 +40,33 @@ services:
     ports:
       # 系统 nginx 占用 80 时先用 8080，停掉系统 nginx 后改成 80
       - "${HTTP_PORT:-80}:80"
-      # 配好 HTTPS 后取消注释，并在 nginx/default.conf 中补充 443 server 块
-      # - "443:443"
+      - "${HTTPS_PORT:-443}:443"
     volumes:
       # 挂载整个目录而不是单个文件：单文件 bind mount 在编辑文件后会读到旧 inode
       - ./nginx:/etc/nginx/conf.d:ro
       - ./static:/usr/share/nginx/html:ro
-      # 配 HTTPS 时取消注释，certbot 证书目录与验证目录
-      # - ./certbot/conf:/etc/letsencrypt:ro
-      # - ./certbot/www:/var/www/certbot:ro
+      # acme.sh 签发的证书目录与 HTTP-01 验证目录（证书由 acme 服务写入）
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
     depends_on:
       app:
         condition: service_healthy
+    networks:
+      - report-network
+
+  # 一次性证书工具：仅在签发/续期时通过 docker compose run 调用，不会随 up 启动
+  acme:
+    image: acme-sh:local
+    profiles: ["acme"]
+    environment:
+      # 镜像默认 AUTO_UPGRADE=1，会每次 cron 尝试从 GitHub 升级（本网络不可达，白等 90 秒）
+      AUTO_UPGRADE: "0"
+      DP_Id: ${DP_ID:-}
+      DP_Key: ${DP_KEY:-}
+      Tencent_SecretId: ${TENCENT_SECRET_ID:-}
+      Tencent_SecretKey: ${TENCENT_SECRET_KEY:-}
+    volumes:
+      - ./certbot/conf:/acme.sh
     networks:
       - report-network
 

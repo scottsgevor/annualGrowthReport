@@ -1,0 +1,9 @@
+[Unit]
+Description=Renew TLS certificate for clab.foliagepeer.cn
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/debian/annualGrowthReport
+ExecStart=/home/debian/annualGrowthReport/scripts/renew-cert.sh
