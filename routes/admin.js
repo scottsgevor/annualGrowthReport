@@ -7,6 +7,7 @@ const records = require('../lib/student-records');
 const media = require('../lib/media');
 const themes = require('../lib/themes');
 const pages = require('../lib/pages');
+const timeline = require('../lib/timeline');
 const pageRename = require('../lib/page-rename');
 const loginCopy = require('../lib/login-copy');
 const report = require('../lib/report');
@@ -45,6 +46,7 @@ const FIELD_TO_HEADER = {
   keyword: '学期关键词',
   keywordReason: '关键词依据',
   message: '部长寄语',
+  ministerSignature: '部长署名',
   bgDir: '背景图目录',
   bgMusic: '背景音乐',
   hiddenPages: '隐藏页面',
@@ -71,6 +73,7 @@ function toStudentDto(row, pageKeys) {
     keyword: row.keyword,
     keywordReason: row.keyword_reason,
     message: row.message,
+    ministerSignature: row.minister_signature,
     bgDir: row.bg_dir,
     bgMusic: row.bg_music,
     hiddenPages: records.hiddenPagesFromRow(row, pageKeys),
@@ -198,8 +201,8 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     res.json({
       headers: records.HEADERS,
       pageKeys: enabledPages.map(page => page.key),
-      memberPageKeys: enabledPages.filter(page => page.type !== 'story').map(page => page.key),
-      storyPageKeys: enabledPages.filter(page => page.type === 'story').map(page => page.key),
+      memberPageKeys: enabledPages.filter(page => page.type !== 'story' && page.type !== 'timeline').map(page => page.key),
+      storyPageKeys: enabledPages.filter(page => page.type === 'story' || page.type === 'timeline').map(page => page.key),
       pages: pages.listPages(db),
       reportYear: pages.getSetting(db, 'report_year', String(new Date().getFullYear())),
       reportSeason: pages.normalizeSeason(pages.getSetting(db, 'report_season', '')) || pages.defaultReportSeason(),
@@ -487,6 +490,7 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
         keyword: existing.keyword,
         keywordReason: existing.keyword_reason,
         message: existing.message,
+        ministerSignature: existing.minister_signature,
         bgDir: existing.bg_dir,
         bgMusic: existing.bg_music,
         theme: existing.theme,
@@ -653,7 +657,7 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
   router.get('/students/:studentId/photos', requireAdmin, (req, res) => {
     const student = findStudent.get(req.params.studentId);
     if (!student) return res.status(404).json({ error: '成员不存在' });
-    const pageList = pages.listPages(db).filter(page => page.type !== 'story');
+    const pageList = pages.listPages(db).filter(page => page.type !== 'story' && page.type !== 'timeline');
     const groups = {};
     for (const page of pageList) {
       const files = media.listExtraPhotos(student.student_id, page.key);
@@ -669,8 +673,8 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       const pageKey = String(req.query.pageKey || '');
       const page = pages.getPage(db, pageKey);
       if (!page) return res.status(400).json({ error: '归属页面不存在' });
-      if (page.type === 'story') {
-        return res.status(400).json({ error: '统一文案页只使用共享背景图，不接受成员附加图片' });
+      if (page.type === 'story' || page.type === 'timeline') {
+        return res.status(400).json({ error: '统一页只使用共享背景图，不接受成员附加图片' });
       }
       if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: '没有收到图片内容' });
       if (req.body.length > KIND_LIMITS.image) {
@@ -897,6 +901,75 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     sendWorkbook(res, records.templateBuffer(), '导入模板.xlsx');
   });
 
+  /* ---------- 全体活动一览 ---------- */
+
+  const timelineActivityDto = item => ({ ...item, photoUrl: item && item.id ? (timeline.photoUrl(item.id) || '') : '' });
+
+  function validActivityBody(body) {
+    const title = String((body && body.title) || '').trim();
+    const dateLabel = String((body && body.dateLabel) || '').trim();
+    const part = Number(body && body.part) === 2 ? 2 : 1;
+    if (!title || title.length > 80) return { error: '活动名称需为 1–80 字' };
+    if (dateLabel.length > 60) return { error: '活动日期不能超过 60 字' };
+    return { value: { title, dateLabel, part } };
+  }
+
+  router.get('/timeline/activities', requireAdmin, (req, res) => {
+    res.json({ items: timeline.list(db).map(timelineActivityDto), maxPerPage: 10 });
+  });
+
+  router.post('/timeline/activities', requireAdmin, jsonBody, (req, res) => {
+    const parsed = validActivityBody(req.body);
+    if (parsed.error) return res.status(400).json({ error: parsed.error });
+    const item = timeline.create(db, parsed.value);
+    res.status(201).json({ success: true, item: timelineActivityDto(item) });
+  });
+
+  router.put('/timeline/activities/:id', requireAdmin, jsonBody, (req, res) => {
+    if (!timeline.get(db, req.params.id)) return res.status(404).json({ error: '活动不存在' });
+    const parsed = validActivityBody(req.body);
+    if (parsed.error) return res.status(400).json({ error: parsed.error });
+    const item = timeline.update(db, req.params.id, parsed.value);
+    res.json({ success: true, item: timelineActivityDto(item) });
+  });
+
+  router.delete('/timeline/activities/:id', requireAdmin, (req, res) => {
+    const removed = timeline.remove(db, req.params.id);
+    if (!removed) return res.status(404).json({ error: '活动不存在' });
+    res.json({ success: true });
+  });
+
+  router.post('/timeline/activities/:id/move', requireAdmin, jsonBody, (req, res) => {
+    if (!timeline.get(db, req.params.id)) return res.status(404).json({ error: '活动不存在' });
+    const direction = (req.body && req.body.direction) === 'up' ? 'up' : 'down';
+    timeline.move(db, req.params.id, direction);
+    res.json({ success: true });
+  });
+
+  router.post('/timeline/activities/:id/photo', requireAdmin, rawBody, (req, res, next) => {
+    try {
+      if (!timeline.get(db, req.params.id)) return res.status(404).json({ error: '活动不存在' });
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: '没有收到图片内容' });
+      if (req.body.length > KIND_LIMITS.image) {
+        return res.status(413).json({ error: `图片不能超过 ${Math.round(KIND_LIMITS.image / 1024 / 1024)}MB` });
+      }
+      const ext = String(req.query.ext || '').toLowerCase();
+      if (!media.IMAGE_EXTENSIONS.includes(ext)) {
+        return res.status(400).json({ error: `只支持 ${media.IMAGE_EXTENSIONS.join(' / ')} 格式` });
+      }
+      timeline.savePhoto(db, req.params.id, ext, req.body);
+      res.status(201).json({ success: true, item: timelineActivityDto(timeline.get(db, req.params.id)) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.delete('/timeline/activities/:id/photo', requireAdmin, (req, res) => {
+    if (!timeline.get(db, req.params.id)) return res.status(404).json({ error: '活动不存在' });
+    timeline.clearPhoto(db, req.params.id);
+    res.json({ success: true });
+  });
+
   /* ---------- 媒体资源 ---------- */
 
   router.get('/media', requireAdmin, (req, res) => {
@@ -931,8 +1004,8 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     const enabled = pages.enabledPages(db);
     res.json({
       pageKeys: enabled.map(page => page.key),
-      memberPageKeys: enabled.filter(page => page.type !== 'story').map(page => page.key),
-      storyPageKeys: enabled.filter(page => page.type === 'story').map(page => page.key),
+      memberPageKeys: enabled.filter(page => page.type !== 'story' && page.type !== 'timeline').map(page => page.key),
+      storyPageKeys: enabled.filter(page => page.type === 'story' || page.type === 'timeline').map(page => page.key),
       pages: enabled,
       images: {
         shared: media.listEntries('image', null),
@@ -973,8 +1046,8 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       const slot = path.parse(wanted).name;
       if (kind === 'image' && dir) {
         const page = pages.getPage(db, slot);
-        if (page && page.type === 'story') {
-          return res.status(400).json({ error: '统一文案页只支持共享背景图，不能上传成员专属图' });
+        if (page && (page.type === 'story' || page.type === 'timeline')) {
+          return res.status(400).json({ error: '统一页只支持共享背景图，不能上传成员专属图' });
         }
       }
       if (kind === 'font') {

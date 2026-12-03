@@ -18,6 +18,7 @@ db.exec(`
     activity_count INTEGER,
     partner TEXT,
     message TEXT,
+    minister_signature TEXT,
     bg_dir TEXT,
     bg_music TEXT,
     hidden_pages TEXT
@@ -60,6 +61,15 @@ db.exec(`
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS timeline_activities (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    date_label TEXT NOT NULL DEFAULT '',
+    photo TEXT,
+    part INTEGER NOT NULL DEFAULT 1,
+    position INTEGER NOT NULL DEFAULT 0
+  );
 `);
 
 // CREATE TABLE IF NOT EXISTS 不会给已存在的表补字段，老库需要手动补列
@@ -68,6 +78,7 @@ for (const column of [
   'bg_dir', 'bg_music', 'join_date', 'theme', 'hidden_pages',
   'activities', 'activity1_name', 'activity1_date', 'activity1_work',
   'activity2_name', 'activity2_date', 'activity2_work', 'keyword', 'keyword_reason',
+  'minister_signature',
 ]) {
   if (!studentColumns.includes(column)) db.exec(`ALTER TABLE students ADD COLUMN ${column} TEXT`);
 }
@@ -87,8 +98,13 @@ require('./lib/themes').ensureDefault(db);
 // 页面注册表与学期/归档年份：空库补默认 16 页；旧默认 8 页由 pages.migrateStoryPages 迁移
 require('./lib/pages').seed(db);
 require('./lib/pages').migrateStoryPages(db);
+require('./lib/pages').migratePagesRevision(db);
+// 全体活动一览的 17 场活动：独立 seed，不依赖页面迁移是否执行
+require('./lib/timeline').seed(db);
 require('./lib/pages').ensureDefaultJoinDate(db);
 // 一次性把早前生成的默认排版模板垂直居中（只动与旧模板完全一致的页面）
 require('./lib/layout-migrate').migrateDefaultLayouts(db);
+// 修订版 16 页：关键词开篇、活动一览两页、部长署名的默认排版迁移
+require('./lib/layout-migrate').migrateRevisedLayouts(db);
 
 module.exports = db;

@@ -358,6 +358,7 @@ function selectTab(name) {
     loadThemes().then(loadThemeFonts).catch(showError);
   }
   if (name === 'pages') renderPages();
+  if (name === 'timeline') loadTimelineActivities().catch(showError);
   if (name === 'archives') loadArchives().catch(showError);
   if (name === 'theme' && state.themeMode === 'layout') {
     requestAnimationFrame(() => {
@@ -676,6 +677,7 @@ const EDITOR_FIELDS = {
   keyword: '#f_keyword',
   keywordReason: '#f_keywordReason',
   message: '#f_message',
+  ministerSignature: '#f_ministerSignature',
   bgDir: '#f_bgDir',
   bgMusic: '#f_bgMusic',
 };
@@ -701,6 +703,7 @@ function openEditor(item) {
   $('#f_keyword').value = item ? item.keyword || '' : '';
   $('#f_keywordReason').value = item ? item.keywordReason || '' : '';
   $('#f_message').value = item ? item.message || '' : '';
+  $('#f_ministerSignature').value = item ? item.ministerSignature || '' : '';
   $('#f_bgDir').value = item ? item.bgDir || '' : '';
   $('#f_bgMusic').value = item ? item.bgMusic || '' : '';
   $('#f_theme').value = item && item.theme ? item.theme : '';
@@ -889,6 +892,7 @@ $('#editorForm').addEventListener('submit', async (event) => {
     keyword: $('#f_keyword').value.trim(),
     keywordReason: $('#f_keywordReason').value.trim(),
     message: $('#f_message').value,
+    ministerSignature: $('#f_ministerSignature').value.trim(),
     bgDir: $('#f_bgDir').value.trim(),
     bgMusic: $('#f_bgMusic').value.trim(),
     hiddenPages: [...state.editorHidden],
@@ -2970,7 +2974,7 @@ const LAYOUT_PLACEHOLDERS = [
   'reportYear', 'reportTerm', 'activities', 'activity1Name', 'activity1Date', 'activity1Work',
   'activity2Name', 'activity2Date', 'activity2Work', 'partnerCount', 'partnerLine', 'partnerCaption',
   'keyword', 'keywordReason', 'storyKicker', 'storyTitle', 'storyDate', 'storyBody', 'storyFooter',
-  'defaultJoinDate', 'joinDate',
+  'defaultJoinDate', 'joinDate', 'ministerSignature',
 ];
 const LAYOUT_NUMERIC = new Set(['joinDays', 'volunteerHours', 'activityCount', 'partnerCount']);
 const LAYOUT_FALLBACK_SAMPLE = {
@@ -2980,6 +2984,7 @@ const LAYOUT_FALLBACK_SAMPLE = {
   activity2Name: '支教', activity2Date: '2026-07-15', activity2Work: '课程设计',
   partnerCount: 12, partnerLine: '这一学期，你与 12 位伙伴并肩同行。', partnerCaption: '这一学期，你与伙伴并肩同行。',
   keyword: '现场定心丸', keywordReason: '每次活动都能稳住场面', message: '愿你保持热爱，继续向前。',
+  ministerSignature: '学术实践部部长 张三',
   reportYear: String(new Date().getFullYear()), reportTerm: '2026 年秋季学期',
 };
 // 成员数据为空时的兜底，与成员端默认版式保持一致
@@ -3099,7 +3104,12 @@ function selectedLayoutElement() {
 }
 
 function layoutSubstitute(text, sample) {
-  return String(text || '').replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, key) => {
+  const raw = String(text || '');
+  if (/^\s*\{\{\s*name\s*\}\}\s*·\s*\{\{\s*department\s*\}\}\s*$/.test(raw)) {
+    return [sample && sample.name, sample && sample.department].filter(Boolean).join(' · ');
+  }
+  if (/^\s*——\s*\{\{\s*ministerSignature\s*\}\}\s*$/.test(raw) && !(sample && sample.ministerSignature)) return '';
+  return raw.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, key) => {
     if (!LAYOUT_PLACEHOLDERS.includes(key)) return '';
     const value = key === 'defaultJoinDate'
       ? (sample && sample.defaultJoinDateText)
@@ -3121,7 +3131,7 @@ function layoutSubstitute(text, sample) {
 function layoutSample() {
   const data = state.layoutPreviewData;
   const page = currentLayoutPage();
-  const story = page && page.type === 'story' ? (page.config || {}) : null;
+  const story = page && (page.type === 'story' || page.type === 'timeline') ? (page.config || {}) : null;
   const term = (data && data.reportTerm) || state.reportTerm || '';
   const year = (data && data.reportYear) || state.reportYear || '';
   const defaultText = (data && data.defaultJoinDateText) || state.defaultJoinDateText || '';
@@ -3293,12 +3303,13 @@ function adminFontFamily(ref) {
 function renderLayoutPageSelect() {
   const select = $('#layoutPage');
   if (!select || !state.meta) return;
+  const keys = state.meta.pageKeys;
   const current = state.layoutPageKey;
   select.textContent = '';
-  for (const key of state.meta.pageKeys) select.append(new Option(pageName(key), key));
-  if (state.meta.pageKeys.includes(current)) select.value = current;
+  for (const key of keys) select.append(new Option(pageName(key), key));
+  if (keys.includes(current)) select.value = current;
   else {
-    state.layoutPageKey = state.meta.pageKeys[0] || '';
+    state.layoutPageKey = keys[0] || '';
     select.value = state.layoutPageKey;
   }
 }
@@ -3335,7 +3346,19 @@ function layoutEditorNode(element, sample) {
   node.style.opacity = String(element.opacity);
   node.style.zIndex = String(element.z);
 
-  if (element.type === 'image' || element.type === 'extra') {
+  if (element.type === 'timeline') {
+    node.style.height = `${element.h}px`;
+    const preview = document.createElement('div');
+    preview.className = 'layout-timeline-preview';
+    const page = currentLayoutPage();
+    const part = page && page.config && page.config.part === 2 ? 2 : 1;
+    const data = state.layoutPreviewData;
+    const count = data && Array.isArray(data.timelineActivities)
+      ? data.timelineActivities.filter(item => (item.part === 2 ? 2 : 1) === part).length
+      : 0;
+    preview.textContent = `活动时间轴 · 第 ${part} 页 · ${count} 场`;
+    node.append(preview);
+  } else if (element.type === 'image' || element.type === 'extra') {
     node.style.height = `${element.h}px`;
     let src = element.src;
     if (element.type === 'extra') {
@@ -3461,7 +3484,7 @@ function startLayoutResize(event, element, node, handle) {
     moved = true;
     element.w = Math.round(clampLayout(originW + (moveEvent.clientX - startX) / scale, 40, LAYOUT_W - element.x));
     node.style.width = `${element.w}px`;
-    if (element.type === 'image' || element.type === 'extra') {
+    if (element.type === 'image' || element.type === 'extra' || element.type === 'timeline') {
       element.h = Math.round(clampLayout(originH + (moveEvent.clientY - startY) / scale, 20, LAYOUT_H - element.y));
       node.style.height = `${element.h}px`;
     }
@@ -3522,12 +3545,15 @@ function renderLayoutElementList() {
     const row = el('div', `row${element.id === state.layoutSelectedId ? ' is-selected' : ''}`);
     const main = el('div', 'row-main');
     const isExtra = element.type === 'extra';
+    const isTimeline = element.type === 'timeline';
     const label = isExtra
       ? `图片槽位 ${element.slot || 1}`
-      : element.type === 'image'
-        ? '装饰图片'
-        : (element.text || '（空文字）');
-    const kind = isExtra ? '图片槽位' : element.type === 'image' ? '装饰图片' : '文字';
+      : isTimeline
+        ? '活动时间轴'
+        : element.type === 'image'
+          ? '装饰图片'
+          : (element.text || '（空文字）');
+    const kind = isExtra ? '图片槽位' : isTimeline ? '活动时间轴' : element.type === 'image' ? '装饰图片' : '文字';
     main.append(el('strong', null, String(label).slice(0, 24)));
     main.append(el('span', 'muted', `${kind} · x ${Math.round(element.x)} · y ${Math.round(element.y)} · 宽 ${Math.round(element.w)}`));
     row.append(main);
@@ -3556,11 +3582,14 @@ function renderLayoutProperties() {
   if (selectedLabel) {
     const name = element.type === 'extra'
       ? `图片槽位 ${element.slot || 1}`
-      : element.type === 'image' ? '装饰图片' : String(element.text || '（空文字）').slice(0, 20);
+      : element.type === 'timeline'
+        ? '活动时间轴'
+        : element.type === 'image' ? '装饰图片' : String(element.text || '（空文字）').slice(0, 20);
     selectedLabel.textContent = `当前：${name}`;
   }
   const isText = element.type === 'text';
   const isExtra = element.type === 'extra';
+  const isTimeline = element.type === 'timeline';
   panel.hidden = false;
 
   for (const id of ['layoutTextRow', 'layoutUnitRow']) {
@@ -3574,7 +3603,7 @@ function renderLayoutProperties() {
     if (label) label.hidden = !isText;
   }
   const imageProps = $('#layoutImageProps');
-  if (imageProps) imageProps.hidden = isText;
+  if (imageProps) imageProps.hidden = isText || isTimeline;
   const slotRow = $('#layoutSlotRow');
   if (slotRow) slotRow.hidden = !isExtra;
 
@@ -3649,9 +3678,9 @@ function renderLayoutEditor() {
   if (page && layoutPageElements().length === 0) {
     setLayoutPageElements(state.layoutPageKey, defaultLayoutTemplate(page));
   }
-  const isStoryPage = Boolean(page && page.type === 'story');
-  $('#layoutAddExtra').hidden = isStoryPage;
-  $('#layoutFillExtras').hidden = isStoryPage;
+  const isUnifiedPage = Boolean(page && (page.type === 'story' || page.type === 'timeline'));
+  $('#layoutAddExtra').hidden = isUnifiedPage;
+  $('#layoutFillExtras').hidden = isUnifiedPage;
   if (!layoutPageElements().some(element => element.id === state.layoutSelectedId)) state.layoutSelectedId = '';
   renderLayoutCanvas();
   const key = state.layoutPageKey;
@@ -3949,9 +3978,10 @@ function syncPageConfigRows() {
   const type = $('#p_type').value;
   $('#p_statRow').hidden = type !== 'stat';
   $('#p_memoryRow').hidden = type !== 'memory';
-  $('#p_storyRows').hidden = type !== 'story';
+  $('#p_timelineRow').hidden = type !== 'timeline';
+  $('#p_storyRows').hidden = type !== 'story' && type !== 'timeline';
   const fixedDate = type === 'story' && state.editingPageKey === '02-story-start';
-  $('#p_storyDateRow').hidden = fixedDate;
+  $('#p_storyDateRow').hidden = type === 'timeline' || fixedDate;
   $('#p_storyDateNote').hidden = !fixedDate;
 }
 
@@ -3963,6 +3993,7 @@ function openPageEditor(page) {
   const config = (page && page.config) || {};
   $('#p_statField').value = config.field === 'activityCount' ? 'activityCount' : 'volunteerHours';
   $('#p_memoryIndex').value = String(config.index === 2 ? 2 : 1);
+  $('#p_timelinePart').value = String(config.part === 2 ? 2 : 1);
   $('#p_storyKicker').value = config.kicker || '';
   $('#p_storyTitle').value = config.title || '';
   $('#p_storyDate').value = config.date || '';
@@ -4273,13 +4304,14 @@ $('#pageForm').addEventListener('submit', async (event) => {
     ? { field: $('#p_statField').value }
     : type === 'memory'
       ? { index: Number($('#p_memoryIndex').value) }
-      : type === 'story'
+      : (type === 'story' || type === 'timeline')
         ? {
           kicker: $('#p_storyKicker').value.trim(),
           title: $('#p_storyTitle').value.trim(),
-          date: $('#p_storyDate').value.trim(),
+          date: type === 'timeline' ? '' : $('#p_storyDate').value.trim(),
           paragraphs: $('#p_storyParagraphs').value.split(/\n\s*\n/).map(item => item.trim()).filter(Boolean),
           footer: $('#p_storyFooter').value.trim(),
+          ...(type === 'timeline' ? { part: Number($('#p_timelinePart').value) === 2 ? 2 : 1 } : {}),
         }
         : {};
   try {
@@ -4295,6 +4327,152 @@ $('#pageForm').addEventListener('submit', async (event) => {
     if (error.status === 401) return showLogin('登录已过期，请重新登录');
     $('#pageFormMessage').textContent = error.message;
     $('#pageFormMessage').hidden = false;
+  }
+});
+
+/* ---------- 全体活动一览 ---------- */
+
+let timelineActivities = [];
+
+async function loadTimelineActivities() {
+  const data = await request('/timeline/activities');
+  timelineActivities = data.items || [];
+  renderTimelineActivities(data.maxPerPage || 10);
+}
+
+function timelineField(labelText, node) {
+  const label = document.createElement('label');
+  label.append(labelText, node);
+  return label;
+}
+
+function renderTimelineActivities(maxPerPage) {
+  const box = $('#timelineList');
+  if (!box) return;
+  box.textContent = '';
+  const part1 = timelineActivities.filter(item => item.part !== 2).length;
+  const part2 = timelineActivities.length - part1;
+  $('#timelineHint').textContent = `共 ${timelineActivities.length} 场；第 1 页 ${part1} 场，第 2 页 ${part2} 场（建议每页不超过 ${maxPerPage} 场）`;
+  if (timelineActivities.length === 0) {
+    box.append(el('p', 'muted', '还没有活动，点「添加活动」'));
+    return;
+  }
+  for (const item of timelineActivities) {
+    const row = el('div', 'row');
+    const main = el('div', 'row-main');
+    const thumb = el('div', 'thumb');
+    if (item.photoUrl) thumb.style.backgroundImage = `url("${item.photoUrl}")`;
+    else thumb.textContent = '无图';
+
+    const grid = el('div', 'grid');
+    const dateInput = document.createElement('input');
+    dateInput.className = 'field';
+    dateInput.value = item.dateLabel || '';
+    dateInput.placeholder = '如：10月18日、23—24日';
+    const titleInput = document.createElement('input');
+    titleInput.className = 'field';
+    titleInput.value = item.title || '';
+    titleInput.maxLength = 80;
+    const partSelect = document.createElement('select');
+    partSelect.className = 'field';
+    partSelect.append(new Option('第 1 页', '1'), new Option('第 2 页', '2'));
+    partSelect.value = String(item.part === 2 ? 2 : 1);
+    grid.append(timelineField('日期', dateInput), timelineField('活动名称', titleInput), timelineField('分页', partSelect));
+
+    const actions = el('div', 'row-actions');
+    actions.append(button('保存', 'ghost', async () => {
+      try {
+        await request(`/timeline/activities/${encodeURIComponent(item.id)}`, {
+          method: 'PUT',
+          body: { title: titleInput.value.trim(), dateLabel: dateInput.value.trim(), part: Number(partSelect.value) },
+        });
+        toast('活动已保存');
+        await loadTimelineActivities();
+      } catch (error) {
+        showError(error);
+      }
+    }));
+    actions.append(button('上移', 'ghost', () => moveTimeline(item.id, 'up')));
+    actions.append(button('下移', 'ghost', () => moveTimeline(item.id, 'down')));
+
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/*';
+    fileInput.hidden = true;
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      fileInput.value = '';
+      if (file) await uploadTimelinePhoto(item.id, file);
+    });
+    const picker = el('label', 'ghost file-picker', '上传照片');
+    picker.append(fileInput);
+    actions.append(picker);
+
+    if (item.photoUrl) {
+      actions.append(button('删照片', 'ghost', async () => {
+        if (!await confirmDialog('删除这张活动照片？删除后不可恢复。', { title: '删除照片', confirmText: '删除', danger: true })) return;
+        try {
+          await request(`/timeline/activities/${encodeURIComponent(item.id)}/photo`, { method: 'DELETE' });
+          toast('照片已删除');
+          await loadTimelineActivities();
+        } catch (error) {
+          showError(error);
+        }
+      }));
+    }
+    actions.append(button('删除', 'danger', async () => {
+      if (!await confirmDialog(`删除活动「${item.title}」？照片也会一并删除。`, { title: '删除活动', confirmText: '删除', danger: true })) return;
+      try {
+        await request(`/timeline/activities/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+        toast('活动已删除');
+        await loadTimelineActivities();
+      } catch (error) {
+        showError(error);
+      }
+    }));
+
+    main.append(thumb, grid, actions);
+    row.append(main);
+    box.append(row);
+  }
+}
+
+async function moveTimeline(id, direction) {
+  try {
+    await request(`/timeline/activities/${encodeURIComponent(id)}/move`, { method: 'POST', body: { direction } });
+    await loadTimelineActivities();
+  } catch (error) {
+    showError(error);
+  }
+}
+
+async function uploadTimelinePhoto(id, file) {
+  const extensions = (state.meta && state.meta.extensions && state.meta.extensions.image) || ['.jpg', '.jpeg', '.png', '.webp'];
+  const ext = (file.name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+  if (!extensions.includes(ext)) return alertDialog(`只支持 ${extensions.join(' / ')} 格式`);
+  const limit = (state.meta && state.meta.limits && state.meta.limits.image) || 5 * 1024 * 1024;
+  if (file.size > limit) return alertDialog(`图片不能超过 ${Math.round(limit / 1024 / 1024)}MB`);
+  try {
+    await request(`/timeline/activities/${encodeURIComponent(id)}/photo?ext=${encodeURIComponent(ext)}`, {
+      method: 'POST',
+      raw: true,
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: file,
+    });
+    toast('照片已上传');
+    await loadTimelineActivities();
+  } catch (error) {
+    showError(error);
+  }
+}
+
+$('#timelineAdd').addEventListener('click', async () => {
+  try {
+    await request('/timeline/activities', { method: 'POST', body: { title: '新活动', dateLabel: '', part: 1 } });
+    toast('已添加活动，请编辑日期和名称');
+    await loadTimelineActivities();
+  } catch (error) {
+    showError(error);
   }
 });
 

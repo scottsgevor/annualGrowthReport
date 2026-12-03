@@ -39,10 +39,10 @@ const PLACEHOLDER_KEYS = [
   'reportYear', 'reportTerm', 'activities', 'activity1Name', 'activity1Date', 'activity1Work',
   'activity2Name', 'activity2Date', 'activity2Work', 'partnerCount', 'partnerLine', 'partnerCaption',
   'keyword', 'keywordReason', 'storyKicker', 'storyTitle', 'storyDate', 'storyBody', 'storyFooter',
-  'defaultJoinDate', 'joinDate',
+  'defaultJoinDate', 'joinDate', 'ministerSignature',
 ];
 const NUMERIC_PLACEHOLDERS = new Set(['joinDays', 'volunteerHours', 'activityCount', 'partnerCount']);
-const PAGE_TYPES = new Set(['cover', 'stat', 'activities', 'memory', 'partners', 'keyword', 'message', 'story']);
+const PAGE_TYPES = new Set(['cover', 'stat', 'activities', 'memory', 'partners', 'keyword', 'message', 'story', 'timeline']);
 
 function spaceDigitChinese(value) {
   return String(value ?? '')
@@ -355,10 +355,21 @@ function pageTemplate(page) {
 
   if (type === 'keyword') {
     return `
-      <p class="line" data-animate="fadeIn">你的学期关键词是</p>
-      <h2 class="huge" data-animate="zoomIn" data-delay="150ms"><span data-field="keyword"></span></h2>
-      <p class="sub" data-animate="fadeInUp" data-delay="400ms" data-field="keywordReason"></p>
-      <p class="sub activity-caption" data-animate="fadeInUp" data-delay="500ms">这是我们记得的、关于你的一个片段。还有更多面的你，值得在今后的相处中继续了解。</p>
+      <p class="line keyword-meta" data-animate="fadeIn"><span data-field="name"></span><span class="keyword-dot"> · </span><span data-field="department"></span></p>
+      <p class="sub keyword-term" data-animate="fadeIn" data-delay="80ms"><span data-field="reportTerm"></span> · 校学生会回顾</p>
+      <p class="line keyword-kicker" data-animate="fadeIn" data-delay="160ms">你的学期关键词是</p>
+      <h2 class="huge keyword-main" data-animate="zoomIn" data-delay="220ms"><span data-field="keyword"></span></h2>
+      <p class="sub keyword-reason" data-animate="fadeInUp" data-delay="360ms" data-field="keywordReason"></p>
+      <p class="sub activity-caption keyword-closing" data-animate="fadeInUp" data-delay="480ms">这是我们记得的、关于你的一个片段。还有更多面的你，值得在今后的相处中继续了解。</p>
+    `;
+  }
+
+  if (type === 'message') {
+    return `
+      <p class="line message-kicker" data-animate="fadeIn">部长寄语</p>
+      <h2 class="huge message-title" data-animate="fadeInUp" data-delay="120ms">有些话想对你说</h2>
+      <p class="message" data-animate="fadeInUp" data-delay="240ms" data-field="message"></p>
+      <p class="message-signature" data-signature-row data-animate="fadeInUp" data-delay="420ms">——<span data-field="ministerSignature"></span></p>
     `;
   }
 
@@ -450,13 +461,177 @@ function buildSlides(pages, data) {
     section.className = `swiper-slide page page-${type}`;
     section.dataset.bg = page.key;
     section.dataset.pageType = type;
-    const inner = document.createElement('div');
-    inner.className = 'page-inner';
-    if (type === 'story') buildStoryPage(inner, page, data);
-    else inner.innerHTML = pageTemplate({ ...page, type });
-    section.append(inner);
+    if (type === 'timeline') {
+      const stage = document.createElement('div');
+      stage.className = 'timeline-stage';
+      buildTimelinePage(stage, page, data);
+      section.append(stage);
+    } else {
+      const inner = document.createElement('div');
+      inner.className = 'page-inner';
+      if (type === 'story') buildStoryPage(inner, page, data);
+      else inner.innerHTML = pageTemplate({ ...page, type });
+      section.append(inner);
+      if (type === 'activities') fillActivityList(inner, data.activities);
+    }
     wrapper.append(section);
-    if (type === 'activities') fillActivityList(inner, data.activities);
+  }
+}
+
+function timelinePath(points) {
+  if (!Array.isArray(points) || points.length < 2) return '';
+  let path = `M ${points[0].x} ${points[0].y}`;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const p0 = points[i - 1] || points[i];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[i + 2] || p2;
+    const c1x = p1.x + (p2.x - p0.x) / 6;
+    const c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6;
+    const c2y = p2.y - (p3.y - p1.y) / 6;
+    path += ` C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p2.x} ${p2.y}`;
+  }
+  return path;
+}
+
+const TIMELINE_BODY_HEIGHT = 600;
+
+function timelineActivitiesFor(part, data) {
+  return (Array.isArray(data.timelineActivities) ? data.timelineActivities : [])
+    .filter(item => (item.part === 2 ? 2 : 1) === part)
+    .sort((a, b) => (a.position || 0) - (b.position || 0));
+}
+
+function fillTimelineBody(body, activities, height) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'timeline-svg');
+  svg.setAttribute('viewBox', `0 0 390 ${height}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('class', 'timeline-curve');
+  body.append(svg);
+  svg.append(path);
+
+  const count = activities.length;
+  const top = 18;
+  const bottom = height - 18;
+  const points = activities.map((item, index) => ({
+    x: index % 2 === 0 ? 105 : 285,
+    y: count > 1 ? top + ((bottom - top) * index) / (count - 1) : height / 2,
+  }));
+  path.setAttribute('d', timelinePath([{ x: 195, y: 0 }, ...points, { x: 195, y: height }]));
+
+  activities.forEach((item, index) => {
+    const point = points[index];
+    const node = document.createElement('div');
+    node.className = `timeline-node ${index % 2 === 0 ? 'left' : 'right'}`;
+    node.style.top = `${point.y - 27}px`;
+    node.dataset.animate = 'fadeInUp';
+    node.dataset.delay = `${Math.min(180 + index * 55, 700)}ms`;
+
+    const photo = document.createElement('div');
+    photo.className = 'timeline-photo';
+    if (item.photoUrl) {
+      const img = document.createElement('img');
+      img.src = item.photoUrl;
+      img.alt = '';
+      img.loading = 'eager';
+      img.draggable = false;
+      photo.append(img);
+    } else {
+      photo.classList.add('is-placeholder');
+      const dot = document.createElement('span');
+      dot.textContent = '◇';
+      photo.append(dot);
+    }
+
+    const copy = document.createElement('div');
+    copy.className = 'timeline-copy';
+    const date = document.createElement('p');
+    date.className = 'timeline-date';
+    date.textContent = item.dateLabel || '';
+    const name = document.createElement('p');
+    name.className = 'timeline-name';
+    name.textContent = item.title || '';
+    copy.append(date, name);
+    node.append(photo, copy);
+    body.append(node);
+  });
+}
+
+function renderTimelineLayoutElement(element, data) {
+  const node = document.createElement('div');
+  node.className = 'layout-el layout-timeline';
+  node.style.left = `${element.x}px`;
+  node.style.top = `${element.y}px`;
+  node.style.width = `${element.w}px`;
+  node.style.height = `${element.h}px`;
+  node.style.opacity = String(element.opacity);
+  node.style.zIndex = String(element.z);
+  const stage = document.createElement('div');
+  stage.className = 'layout-timeline-stage';
+  stage.style.width = '390px';
+  stage.style.height = `${TIMELINE_BODY_HEIGHT}px`;
+  stage.style.transform = `scale(${element.w / 390}, ${element.h / TIMELINE_BODY_HEIGHT})`;
+  const body = document.createElement('div');
+  body.className = 'timeline-body';
+  body.style.top = '0';
+  body.style.height = `${TIMELINE_BODY_HEIGHT}px`;
+  fillTimelineBody(body, timelineActivitiesFor(data.timelinePart === 2 ? 2 : 1, data), TIMELINE_BODY_HEIGHT);
+  stage.append(body);
+  node.append(stage);
+  return node;
+}
+
+function buildTimelinePage(stage, page, data) {
+  const config = page.config || {};
+  const part = config.part === 2 ? 2 : 1;
+  const activities = timelineActivitiesFor(part, data);
+
+  const head = document.createElement('div');
+  head.className = 'timeline-head';
+  const kickerText = substituteStoryText(config.kicker, data);
+  const titleText = substituteStoryText(config.title, data);
+  if (kickerText) {
+    const kicker = document.createElement('p');
+    kicker.className = 'timeline-kicker';
+    kicker.textContent = kickerText;
+    kicker.dataset.animate = 'fadeIn';
+    head.append(kicker);
+  }
+  if (titleText) {
+    const title = document.createElement('h2');
+    title.className = 'timeline-title';
+    title.textContent = titleText;
+    title.dataset.animate = 'fadeInUp';
+    title.dataset.delay = '80ms';
+    head.append(title);
+  }
+  const paragraphs = Array.isArray(config.paragraphs) ? config.paragraphs : [];
+  paragraphs.slice(0, 2).forEach((paragraph, index) => {
+    const node = document.createElement('p');
+    node.className = 'timeline-intro';
+    node.textContent = substituteStoryText(paragraph, data);
+    node.dataset.animate = 'fadeInUp';
+    node.dataset.delay = `${140 + index * 60}ms`;
+    head.append(node);
+  });
+  stage.append(head);
+
+  const body = document.createElement('div');
+  body.className = 'timeline-body';
+  fillTimelineBody(body, activities, TIMELINE_BODY_HEIGHT);
+  stage.append(body);
+
+  const footerText = substituteStoryText(config.footer, data);
+  if (footerText) {
+    const footer = document.createElement('p');
+    footer.className = 'timeline-footer';
+    footer.textContent = footerText;
+    footer.dataset.animate = 'fadeInUp';
+    footer.dataset.delay = '600ms';
+    stage.append(footer);
   }
 }
 
@@ -466,6 +641,16 @@ function renderReport(data) {
     const value = data[node.dataset.field];
     const empty = value === null || value === undefined || value === '';
     node.textContent = empty ? FALLBACK[node.dataset.field] || '' : String(value);
+  });
+  document.querySelectorAll('.keyword-meta').forEach((node) => {
+    const name = node.querySelector('[data-field="name"]');
+    const dept = node.querySelector('[data-field="department"]');
+    const dot = node.querySelector('.keyword-dot');
+    if (dot && (!name || !dept || !name.textContent.trim() || !dept.textContent.trim())) dot.hidden = true;
+  });
+  document.querySelectorAll('[data-signature-row]').forEach((node) => {
+    const signature = node.querySelector('[data-field="ministerSignature"]');
+    node.hidden = !signature || !signature.textContent.trim();
   });
 }
 
@@ -636,7 +821,14 @@ function layoutFontFamily(ref, theme) {
 }
 
 function substituteLayoutText(text, data) {
-  const result = String(text || '').replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, key) => {
+  const raw = String(text || '');
+  // 姓名/部门一行：部门为空时折叠分隔点
+  if (/^\s*\{\{\s*name\s*\}\}\s*·\s*\{\{\s*department\s*\}\}\s*$/.test(raw)) {
+    return [data && data.name, data && data.department].filter(Boolean).join(' · ');
+  }
+  // 署名行：署名为空时整行不渲染，避免只剩「——」
+  if (/^\s*——\s*\{\{\s*ministerSignature\s*\}\}\s*$/.test(raw) && !(data && data.ministerSignature)) return '';
+  const result = raw.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, key) => {
     if (!PLACEHOLDER_KEYS.includes(key)) return '';
     const value = key === 'defaultJoinDate'
       ? (data && data.defaultJoinDateText)
@@ -678,9 +870,10 @@ function extraPhotoFor(pageKey, slot) {
   return photos[Math.max(0, (slot || 1) - 1)] || null;
 }
 
-function renderLayoutElement(element, theme, pageKey, data, isStory = false) {
+function renderLayoutElement(element, theme, pageKey, data, isUnified = false) {
+  if (element.type === 'timeline') return renderTimelineLayoutElement(element, data);
   if (element.type === 'extra') {
-    if (isStory) return null;
+    if (isUnified) return null;
     const photo = extraPhotoFor(pageKey, element.slot);
     return photo ? layoutImageNode(element, photo.url) : null;
   }
@@ -730,7 +923,9 @@ function renderLayoutElement(element, theme, pageKey, data, isStory = false) {
     if (String(element.color || '').toLowerCase() === '#f4f7ff') value.className = 'layout-number-value';
     node.append(value);
   } else {
-    node.textContent = substituteLayoutText(element.text, data);
+    const value = substituteLayoutText(element.text, data);
+    if (!value) return null;
+    node.textContent = value;
   }
 
   if (element.unit && !activityOnly) {
@@ -766,32 +961,35 @@ function renderLayout(theme) {
   document.querySelectorAll('.page[data-bg]').forEach((page) => {
     page.querySelectorAll('.layout-canvas, .page-extra-gallery').forEach(node => node.remove());
     const pageKey = page.dataset.bg;
-    const isStory = page.dataset.pageType === 'story';
+    const pageType = page.dataset.pageType;
+    const isStory = pageType === 'story';
+    const isUnified = isStory || pageType === 'timeline';
     const pageInfo = reportData && Array.isArray(reportData.pages)
       ? reportData.pages.find(item => item.key === pageKey)
       : null;
-    const data = isStory
-      ? { ...(reportData || {}), ...storyFields(pageInfo || { title: '', config: {} }, reportData) }
+    const timelinePart = pageInfo && pageInfo.config && pageInfo.config.part === 2 ? 2 : 1;
+    const data = isUnified
+      ? { ...(reportData || {}), ...storyFields(pageInfo || { title: '', config: {} }, reportData), timelinePart }
       : reportData;
-    const photos = isStory ? [] : ((reportData && reportData.extras && reportData.extras[pageKey]) || []);
+    const photos = isUnified ? [] : ((reportData && reportData.extras && reportData.extras[pageKey]) || []);
     const spec = layout[pageKey];
     if (!spec || !Array.isArray(spec.elements) || spec.elements.length === 0) {
       page.classList.remove('layout-active');
-      if (!isStory) renderExtraGallery(page, photos);
+      if (!isUnified) renderExtraGallery(page, photos);
       return;
     }
     page.classList.add('layout-active');
     const canvas = document.createElement('div');
     canvas.className = 'layout-canvas';
     spec.elements.forEach((element, index) => {
-      const node = renderLayoutElement(element, theme, pageKey, data, isStory);
+      const node = renderLayoutElement(element, theme, pageKey, data, isUnified);
       if (!node) return;
       node.dataset.delay = `${Math.min(index * 80, 640)}ms`;
       canvas.append(node);
     });
     page.append(canvas);
 
-    if (!isStory) {
+    if (!isUnified) {
       const usedSlots = new Set(spec.elements.filter(element => element.type === 'extra').map(element => element.slot));
       renderExtraGallery(page, photos.filter((_, index) => !usedSlots.has(index + 1)));
     }

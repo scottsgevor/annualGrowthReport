@@ -36,6 +36,7 @@
     <button class="tab" data-tab="archives" type="button">归档</button>
     <button class="tab" data-tab="theme" type="button">外观</button>
     <button class="tab" data-tab="pages" type="button">页面</button>
+    <button class="tab" data-tab="timeline" type="button">活动一览</button>
   </nav>
 
   <p id="warnBanner" class="msg warn" hidden></p>
@@ -147,8 +148,8 @@
       <p class="muted">勾选后会先删除全部成员再写入本次文件（只清名单，不删除照片与音乐）。改动勾选后需要重新预览；名单清空后旧成员需要重新登录。</p>
       <h2>批量添加 / 更新（粘贴文本）</h2>
       <p class="muted">每行一名成员，字段顺序：<code id="headerHint"></code>。逗号或 Tab 分隔，字段内含逗号请用双引号包起来；空行与 <code>#</code> 开头的行会忽略。一行就是单条，多行就是多条。</p>
-      <textarea id="importText" class="field" rows="6" placeholder="学号,姓名,部门,入会日期,志愿时长,活动次数,活动记录,活动一名称,活动一日期,活动一工作,活动二名称,活动二日期,活动二工作,伙伴人数,学期关键词,关键词依据,部长寄语,背景图目录,背景音乐,隐藏页面&#10;2021004,王五,外联部,2024-09-01,60,8,迎新晚会、支教,迎新晚会,2026-09-10,现场统筹,支教,2026-07-15,课程设计,12,现场定心丸,总能稳住场面,继续加油,,,05-activities"></textarea>
-      <p class="muted">最后一列「隐藏页面」可只填编号（如 `05 07`，按 key 前缀识别），也可填完整 key（如 `05-activities`）；多个可用顿号、逗号、空格、斜杠等分隔（大小写与全角字符会自动校正），留空=全部显示。粘贴 20 列时请连同第一行表头一起粘贴（旧版 20 列带密码列，没有表头无法区分）；只粘 19 列或旧版 11 列时可以省略表头。</p>
+      <textarea id="importText" class="field" rows="6" placeholder="学号,姓名,部门,入会日期,志愿时长,活动次数,活动记录,活动一名称,活动一日期,活动一工作,活动二名称,活动二日期,活动二工作,伙伴人数,学期关键词,关键词依据,部长寄语,部长署名,背景图目录,背景音乐,隐藏页面&#10;2021004,王五,外联部,2024-09-01,60,8,迎新晚会、支教,迎新晚会,2026-09-10,现场统筹,支教,2026-07-15,课程设计,12,现场定心丸,总能稳住场面,继续加油,外联部部长 李四,,,05-activities"></textarea>
+      <p class="muted">最后一列「隐藏页面」可只填编号（如 `05 07`，按 key 前缀识别），也可填完整 key（如 `05-activities`）；多个可用顿号、逗号、空格、斜杠等分隔（大小写与全角字符会自动校正），留空=全部显示。粘贴 20/21 列时请连同第一行表头一起粘贴（旧版 20 列带密码列，没有表头无法区分）；只粘 19 列或旧版 11 列时可以省略表头。</p>
       <div class="toolbar">
         <button id="previewTextBtn" class="primary" type="button">预览</button>
         <button id="commitTextBtn" class="primary" type="button" disabled>确认导入</button>
@@ -665,6 +666,7 @@
       <label>关键词依据<input id="f_keywordReason" class="field" type="text" maxlength="500" placeholder="简短说明为什么"></label>
     </div>
     <label>部长寄语<textarea id="f_message" class="field" rows="4"></textarea></label>
+    <label>部长署名<input id="f_ministerSignature" class="field" type="text" maxlength="60" placeholder="如：学术实践部部长 张三"></label>
     <p id="editorMessage" class="msg error" hidden></p>
     <div class="toolbar">
       <button class="primary" type="submit">保存</button>
@@ -725,6 +727,7 @@
         <option value="keyword">学期关键词</option>
         <option value="keywordReason">关键词依据</option>
         <option value="message">部长寄语</option>
+        <option value="ministerSignature">部长署名</option>
         <option value="bgDir">背景图目录</option>
         <option value="bgMusic">背景音乐</option>
       </select>
@@ -814,6 +817,18 @@
   </form>
 </div>
 
+    <section id="tab-timeline" class="tab-panel" hidden>
+      <div class="card">
+        <h2>全体活动一览</h2>
+        <p class="muted">用于成员端第 2—3 页时间轴。建议每页不超过 10 场活动，超出可能显示过密；照片建议横版或方图，缺图显示占位。</p>
+        <div class="toolbar">
+          <button id="timelineAdd" class="primary" type="button">添加活动</button>
+          <span id="timelineHint" class="muted"></span>
+        </div>
+        <div id="timelineList" class="list"></div>
+      </div>
+    </section>
+
 <!-- 页面编辑 -->
 <div id="pageEditorOverlay" class="overlay" hidden>
   <form id="pageForm" class="card editor" novalidate>
@@ -827,6 +842,7 @@
       <option value="keyword">学期关键词</option>
       <option value="message">部长寄语</option>
       <option value="story">统一文案</option>
+      <option value="timeline">活动一览（统一页）</option>
     </select></label>
     <label>标题<input id="p_title" class="field" type="text" maxlength="32"></label>
     <label id="p_statRow" hidden>数字字段
@@ -839,6 +855,12 @@
       <select id="p_memoryIndex" class="field">
         <option value="1">活动回忆①</option>
         <option value="2">活动回忆②</option>
+      </select>
+    </label>
+    <label id="p_timelineRow" hidden>活动分页
+      <select id="p_timelinePart" class="field">
+        <option value="1">第 1 页（02-timeline-1）</option>
+        <option value="2">第 2 页（03-timeline-2）</option>
       </select>
     </label>
     <div id="p_storyRows" hidden>

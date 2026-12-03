@@ -78,16 +78,29 @@
     }
     if (type === 'keyword') {
       return [
-        line('t-line', 330, '你的学期关键词是'),
-        name('t-keyword', 378, '{{keyword}}'),
-        line('t-reason', 458, '{{keywordReason}}', { size: 14, lineHeight: 1.8 }),
-        line('t-closing', 545, '这是我们记得的、关于你的一个片段。还有更多面的你，值得在今后的相处中继续了解。', { size: 13, lineHeight: 1.7, opacity: 0.6 }),
+        line('t-meta', 270, '{{name}} · {{department}}', { size: 14, opacity: 0.9 }),
+        line('t-term', 300, '{{reportTerm}} · 校学生会回顾', { size: 12, opacity: 0.6 }),
+        line('t-line', 365, '你的学期关键词是'),
+        name('t-keyword', 410, '{{keyword}}'),
+        line('t-reason', 500, '{{keywordReason}}', { size: 14, lineHeight: 1.8 }),
+        line('t-closing', 600, '这是我们记得的、关于你的一个片段。还有更多面的你，值得在今后的相处中继续了解。', { size: 13, lineHeight: 1.7, opacity: 0.6 }),
       ];
     }
     if (type === 'message') {
       return [
-        line('t-line', 190, '一起走过这一学期，有些话，想认真说给你听。', { size: 14, lineHeight: 1.7 }),
-        line('t-message', 245, '{{message}}', { size: 17, lineHeight: 2, align: 'left', opacity: 1 }),
+        line('t-kicker', 150, '部长寄语', { size: 14, opacity: 0.7 }),
+        line('t-title', 190, '有些话想对你说', { font: 'display', size: 30, weight: 700, lineHeight: 1.3, opacity: 1 }),
+        line('t-message', 260, '{{message}}', { size: 16, lineHeight: 1.9, align: 'left', opacity: 1 }),
+        line('t-signature', 650, '——{{ministerSignature}}', { size: 13, align: 'right', opacity: 0.7 }),
+      ];
+    }
+    if (type === 'timeline') {
+      return [
+        line('t-kicker', 40, '{{storyKicker}}', { size: 12, opacity: 0.55 }),
+        line('t-title', 70, '{{storyTitle}}', { font: 'display', size: 28, weight: 700, lineHeight: 1.3, opacity: 1 }),
+        line('t-body', 120, '{{storyBody}}', { size: 12, lineHeight: 1.7, opacity: 0.85 }),
+        { id: 't-timeline', type: 'timeline', x: 0, y: 180, w: 390, h: 600, opacity: 1, z: 1 },
+        line('t-footer', 800, '{{storyFooter}}', { size: 11, opacity: 0.5 }),
       ];
     }
     if (type === 'story') {
@@ -112,7 +125,7 @@
   }
 
   function defaultExtraSlots(page, elements = []) {
-    if (!page || page.type === 'story') return [];
+    if (!page || page.type === 'story' || page.type === 'timeline') return [];
     const existing = elements.find(element => element.type === 'extra');
     if (page.type === 'memory') {
       const work = elements.find(element => element.type === 'text' && /activity[12]Work/.test(element.text || ''));
