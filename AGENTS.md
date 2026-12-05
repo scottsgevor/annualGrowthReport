@@ -12,7 +12,7 @@
 students(student_id PK, name, department, join_date, volunteer_hours, activity_count,
          activities, activity1_name, activity1_date, activity1_work,
          activity2_name, activity2_date, activity2_work,
-         partner_count, keyword, keyword_reason, partner, message, minister_signature,
+         partner_count, keyword, partner, message, minister_signature,
          bg_dir, bg_music, hidden_pages TEXT JSON, theme)
 themes(id PK, name, config TEXT JSON, is_default, created_at, updated_at)
 pages(key PK, type, title, position, enabled, config TEXT JSON, created_at)
@@ -72,7 +72,7 @@ docker compose exec -T app node scripts/set-admin.js admin --delete
 
 用户名限字母/数字/下划线/点/短横线（1–32 位），密码 8–64 位；改密/删号立即注销该管理员会话。
 
-**功能**：成员搜索/编辑/删除；行内设主题、逐人勾选隐藏页；批量操作（编辑字段、批量媒体、应用主题、页面显示、导出、删除），写操作先确认，删除/批量编辑带 10 秒撤销；新增；文本/Excel 导入导出（21 列）；媒体上传指派、按成员按页传附加图片；「外观」页签（基础样式 + 排版，Ctrl+Z/Ctrl+Y 快照 ≤50 步，保存或切主题清空）；「页面」页签（注册表、学期、改 key、登录页文案与样式）；「活动一览」页签（17 场活动增删改/分页/排序、单张与批量照片导入，行内 84px 缩略图 + `act-NN · 第 N 位`、点击看大图；批量按 `act-NN` 或纯序号（按 position）匹配，多格式 jpg→jpeg→png→webp 优选，默认跳过可覆盖）。
+**功能**：成员搜索/编辑/删除；行内设主题、逐人勾选隐藏页；批量操作（编辑字段、批量媒体、应用主题、页面显示、导出、删除），写操作先确认，删除/批量编辑带 10 秒撤销；新增；文本/Excel 导入导出（20 列）；媒体上传指派、按成员按页传附加图片；「外观」页签（基础样式 + 排版，Ctrl+Z/Ctrl+Y 快照 ≤50 步，保存或切主题清空）；「页面」页签（注册表、学期、改 key、登录页文案与样式）；「活动一览」页签（17 场活动增删改/分页/排序、单张与批量照片导入，行内 84px 缩略图 + `act-NN · 第 N 位`、点击看大图；批量按 `act-NN` 或纯序号（按 position）匹配，多格式 jpg→jpeg→png→webp 优选，默认跳过可覆盖）。
 
 **批量媒体**：指派音乐（清空=同学号）、设背景图目录（留空=学号）、同一张图写入每人实际图目录、删除某槽位专属图（回落共享图）；逐人执行并显示进度。
 
@@ -91,10 +91,10 @@ docker compose exec app node scripts/import-excel.js --template     # 生成模�
 docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 ```
 
-表头 21 列：`学号、姓名、部门、入会日期、志愿时长、活动次数、活动记录、活动一名称/日期/工作、活动二名称/日期/工作、伙伴人数、学期关键词、关键词依据、部长寄语、部长署名、背景图目录、背景音乐、隐藏页面`。入会日期认 `2024-09-01`/`2024/9/1`/`2024.9.1`/`2024年9月1日`/`20240901`/Excel 日期与序列号，留空用默认入会日期（活动一/二日期同样识别，可多值、`、` 分隔）；「活动记录」留空由两条回忆名称生成；「隐藏页面」可填完整 key 或编号前缀（`05`/`5`=`05-activities`），任意非 key 字符分隔、大小写与全角自动归一，留空=全部显示；写错逐行报错跳过。按学号 upsert，无密码列（旧密码列忽略）；旧表头「年度关键词」归一为「学期关键词」，新旧列并存新列优先。
+表头 20 列：`学号、姓名、部门、入会日期、志愿时长、活动次数、活动记录、活动一名称/日期/工作、活动二名称/日期/工作、伙伴人数、学期关键词、部长寄语、部长署名、背景图目录、背景音乐、隐藏页面`。入会日期认 `2024-09-01`/`2024/9/1`/`2024.9.1`/`2024年9月1日`/`20240901`/Excel 日期与序列号，留空用默认入会日期（活动一/二日期同样识别，可多值、`、` 分隔）；「活动记录」留空由两条回忆名称生成；「隐藏页面」可填完整 key 或编号前缀（`05`/`5`=`05-activities`），任意非 key 字符分隔、大小写与全角自动归一，留空=全部显示；写错逐行报错跳过。按学号 upsert，无密码列（旧密码列忽略）；旧表头「年度关键词」归一为「学期关键词」，新旧列并存新列优先。
 
 - **主题不受导入影响**：不进字段顺序（防破坏按列粘贴），未提供继承库值，导出再导入不清空。
-- **缺列继承**：旧 11/19 列按旧映射，缺的新列（含隐藏页面/部长署名）沿用库值；21 列留空才清空（含「部长署名」）；旧 20 列表头缺「部长署名」时该列继承；无表头文本旧 19/11 列兼容，20/21 列需先加表头（含密码列的旧 20 列需删密码列）。
+- **缺列继承**：旧 11 列按旧映射，缺的新列（含隐藏页面/部长署名）沿用库值；20 列留空才清空（含「部长署名」）；旧 20 列表头缺「部长署名」时该列继承；旧 19 列文本不再兼容（会错位），无表头文本仅旧 11 列兼容，20 列需先加表头（含密码列的旧 20 列需删密码列）。
 - **覆盖式导入**：文本带 `replace`、Excel `?replace=1`，先删全表再写；任何解析/校验错误拒绝提交；注销成员会话；名单部分可 10 秒撤销（`UndoBuffer.removeIds` 先删本次新增行）。
 - 背景图/音乐留空=默认规则（学号目录 / 同学号音频），文件放好即生效，无需重启。
 - 测试账号：2021001 张三、2021002 李四、2021003 王五，投放前删除。
@@ -127,7 +127,8 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 - **上传安全**：扩展名+文件名白名单、`path.resolve` 前缀断言、临时文件 rename；同名默认 409，`overwrite=1` 覆盖；同基名高优先级格式遮蔽并在响应 `shadows` 指出；资源 URL 带 `?v=<mtime>-<size>`。
 - **字体**：预设 5 款 OFL 子集字 + 字体库（`static/fonts/custom/` + `index.json`，8MB/个，独立条目可分别选用，删除只影响引用主题）；`fonts/custom/` 不入库；旧 `'custom'` 两槽位仅读兼容；细节见 `docs/开发参考.md`。
 - **会话**：管理员/成员独立 cookie（`report.admin.sid`/`report.sid`），登录退出互不影响；预览规则见 §4。
-- **部长署名字段**：中文表头「部长署名」须同步 `HEADERS`/`FIELD_LABELS`/`RECORD_FIELDS`/`UPSERT_SQL`/`DB_COLUMN_HEADERS`/`db.js` 补列/管理端 DTO 与表单；导入按列存在与否判断 provided（旧 20 列继承、21 列空值清空）；页 15 与排版用 `{{ministerSignature}}`，空则不显示。
+- **部长署名字段**：中文表头「部长署名」须同步 `HEADERS`/`FIELD_LABELS`/`RECORD_FIELDS`/`UPSERT_SQL`/`DB_COLUMN_HEADERS`/`db.js` 补列/管理端 DTO 与表单；导入按列存在与否判断 provided（旧 20 列继承、20 列空值清空）；页 15 与排版用 `{{ministerSignature}}`，空则不显示。
+- **关键词依据已移除**：`students.keyword_reason` 列保留但不再读写（`HEADERS` 20 列，UPSERT/导入导出/DTO/排版均无该字段）；`layout_keyword_reason_v1` 已清理主题排版中的 `{{keywordReason}}` 元素，不要重新引入。
 - **TLS/证书**：443 依赖 `certbot/conf/live/clab.foliagepeer.cn/`，缺证书 nginx 起不来，换机先签发；两套 cookie `secure` 默认 true（依赖 `trust proxy` + `X-Forwarded-Proto`），纯 HTTP 调试用 `COOKIE_SECURE=false`；`clearCookie` 带同样属性。
 - **撤销**：`lib/undo-buffer.js` 内存快照，15 分钟/20 条，重启清空；媒体文件删除不可撤销。
 - **页面注册表**：`pages` 表唯一来源（`lib/pages.js`）；修订 16 页 = 关键词开篇（`01-cover`，keyword）+ 时间轴两页（`02-timeline-1`/`03-timeline-2`）+ 志愿时长 + 8 story + memory/partners/message；story/timeline 为统一页，只用共享背景、不收成员图/附加图；timeline 支持排版。`/meta`/`/media`/`/api/report`/排版下拉都从注册表取；key 即背景槽位名；`rename` 搬迁素材/主题 key 并改写 `hidden_pages`；`DELETE` 清理隐藏引用；旧 key 经 `BACKGROUND_ALIASES` 回退（成员旧 key 优先，成员有新 key 以新 key 为准）；story 可进 layout，`extra` 忽略。
