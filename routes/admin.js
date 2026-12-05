@@ -45,7 +45,6 @@ const FIELD_TO_HEADER = {
   activity2Work: '活动二工作',
   partnerCount: '伙伴人数',
   keyword: '学期关键词',
-  keywordReason: '关键词依据',
   message: '部长寄语',
   ministerSignature: '部长署名',
   bgDir: '背景图目录',
@@ -72,7 +71,6 @@ function toStudentDto(row, pageKeys) {
     activity2Work: row.activity2_work,
     partnerCount: row.partner_count,
     keyword: row.keyword,
-    keywordReason: row.keyword_reason,
     message: row.message,
     ministerSignature: row.minister_signature,
     bgDir: row.bg_dir,
@@ -520,7 +518,6 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
         activity2Work: existing.activity2_work,
         partnerCount: existing.partner_count,
         keyword: existing.keyword,
-        keywordReason: existing.keyword_reason,
         message: existing.message,
         ministerSignature: existing.minister_signature,
         bgDir: existing.bg_dir,
@@ -591,7 +588,7 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     'department', 'joinDate', 'volunteerHours', 'activityCount',
     'activities', 'activity1Name', 'activity1Date', 'activity1Work',
     'activity2Name', 'activity2Date', 'activity2Work',
-    'partnerCount', 'keyword', 'keywordReason', 'message', 'bgDir', 'bgMusic', 'hiddenPages', 'theme',
+    'partnerCount', 'keyword', 'message', 'bgDir', 'bgMusic', 'hiddenPages', 'theme',
   ];
 
   function readBatchIds(body) {
