@@ -21,3 +21,6 @@ Dockerfile
 *.db
 logs
 archives
+
+# 数据库在线备份（宿主机文件，不进镜像构建上下文）
+backups
