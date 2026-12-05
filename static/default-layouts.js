@@ -82,7 +82,6 @@
         line('t-term', 300, '{{reportTerm}} · 校学生会回顾', { size: 12, opacity: 0.6 }),
         line('t-line', 365, '你的学期关键词是'),
         name('t-keyword', 410, '{{keyword}}'),
-        line('t-reason', 500, '{{keywordReason}}', { size: 14, lineHeight: 1.8 }),
         line('t-closing', 600, '这是我们记得的、关于你的一个片段。还有更多面的你，值得在今后的相处中继续了解。', { size: 13, lineHeight: 1.7, opacity: 0.6 }),
       ];
     }

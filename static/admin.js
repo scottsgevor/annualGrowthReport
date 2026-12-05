@@ -756,7 +756,6 @@ const EDITOR_FIELDS = {
   activity2Date: '#f_activity2Date',
   activity2Work: '#f_activity2Work',
   keyword: '#f_keyword',
-  keywordReason: '#f_keywordReason',
   message: '#f_message',
   ministerSignature: '#f_ministerSignature',
   bgDir: '#f_bgDir',
@@ -782,7 +781,6 @@ function openEditor(item) {
   $('#f_activity2Date').value = item ? item.activity2Date || '' : '';
   $('#f_activity2Work').value = item ? item.activity2Work || '' : '';
   $('#f_keyword').value = item ? item.keyword || '' : '';
-  $('#f_keywordReason').value = item ? item.keywordReason || '' : '';
   $('#f_message').value = item ? item.message || '' : '';
   $('#f_ministerSignature').value = item ? item.ministerSignature || '' : '';
   $('#f_bgDir').value = item ? item.bgDir || '' : '';
@@ -971,7 +969,6 @@ $('#editorForm').addEventListener('submit', async (event) => {
     activity2Date: $('#f_activity2Date').value.trim(),
     activity2Work: $('#f_activity2Work').value.trim(),
     keyword: $('#f_keyword').value.trim(),
-    keywordReason: $('#f_keywordReason').value.trim(),
     message: $('#f_message').value,
     ministerSignature: $('#f_ministerSignature').value.trim(),
     bgDir: $('#f_bgDir').value.trim(),
@@ -1069,7 +1066,7 @@ async function previewReport(item) {
       ['活动一', data.activity1 && data.activity1.name ? `${data.activity1.name} ${data.activity1.date || ''}：${data.activity1.work || ''}` : '未填'],
       ['活动二', data.activity2 && data.activity2.name ? `${data.activity2.name} ${data.activity2.date || ''}：${data.activity2.work || ''}` : '未填'],
       ['伙伴人数', data.partnerLine || '—'],
-      ['学期关键词', data.keyword ? `${data.keyword}${data.keywordReason ? `：${data.keywordReason}` : ''}` : '未填'],
+      ['学期关键词', data.keyword || '未填'],
       ['部长寄语', data.message],
       ['背景图目录', data.bgDir || '（未指定，用学号目录）'],
       ['背景音乐', data.bgMusic || '（未指定，找与学号同名）'],
@@ -3201,7 +3198,7 @@ const LAYOUT_PLACEHOLDERS = [
   'name', 'department', 'joinDays', 'volunteerHours', 'activityCount', 'partner', 'message',
   'reportYear', 'reportTerm', 'activities', 'activity1Name', 'activity1Date', 'activity1Work',
   'activity2Name', 'activity2Date', 'activity2Work', 'partnerCount', 'partnerLine', 'partnerCaption',
-  'keyword', 'keywordReason', 'storyKicker', 'storyTitle', 'storyDate', 'storyBody', 'storyFooter',
+  'keyword', 'storyKicker', 'storyTitle', 'storyDate', 'storyBody', 'storyFooter',
   'defaultJoinDate', 'joinDate', 'ministerSignature',
 ];
 const LAYOUT_NUMERIC = new Set(['joinDays', 'volunteerHours', 'activityCount', 'partnerCount']);
@@ -3211,7 +3208,7 @@ const LAYOUT_FALLBACK_SAMPLE = {
   activity1Name: '迎新晚会', activity1Date: '2026-09-10', activity1Work: '现场统筹',
   activity2Name: '支教', activity2Date: '2026-07-15', activity2Work: '课程设计',
   partnerCount: 12, partnerLine: '这一学期，你与 12 位伙伴并肩同行。', partnerCaption: '这一学期，你与伙伴并肩同行。',
-  keyword: '现场定心丸', keywordReason: '每次活动都能稳住场面', message: '愿你保持热爱，继续向前。',
+  keyword: '现场定心丸', message: '愿你保持热爱，继续向前。',
   ministerSignature: '学术实践部部长 张三',
   reportYear: String(new Date().getFullYear()), reportTerm: '2026 年秋季学期',
 };
@@ -3221,7 +3218,6 @@ const LAYOUT_FALLBACK_TEXT = {
   partnerCaption: '这一学期，你和伙伴们并肩同行。',
   message: '（暂无寄语）',
   keyword: '待揭晓',
-  keywordReason: '',
   activity1Name: '（活动待补充）',
   activity1Date: '',
   activity1Work: '（工作内容待补充）',
@@ -3408,7 +3404,6 @@ function layoutSample() {
     partnerLine: data.partnerLine,
     partnerCaption: data.partnerCaption,
     keyword: data.keyword,
-    keywordReason: data.keywordReason,
     message: data.message,
     reportYear: data.reportYear,
     reportTerm: data.reportTerm || state.reportTerm,

@@ -87,7 +87,7 @@ const studentColumns = db.prepare('PRAGMA table_info(students)').all().map(colum
 for (const column of [
   'bg_dir', 'bg_music', 'join_date', 'theme', 'hidden_pages',
   'activities', 'activity1_name', 'activity1_date', 'activity1_work',
-  'activity2_name', 'activity2_date', 'activity2_work', 'keyword', 'keyword_reason',
+  'activity2_name', 'activity2_date', 'activity2_work', 'keyword',
   'minister_signature',
 ]) {
   if (!studentColumns.includes(column)) db.exec(`ALTER TABLE students ADD COLUMN ${column} TEXT`);
@@ -116,5 +116,7 @@ require('./lib/pages').ensureDefaultJoinDate(db);
 require('./lib/layout-migrate').migrateDefaultLayouts(db);
 // 修订版 16 页：关键词开篇、活动一览两页、部长署名的默认排版迁移
 require('./lib/layout-migrate').migrateRevisedLayouts(db);
+// 已废弃字段：清理主题排版里残留的占位符元素
+require('./lib/layout-migrate').migrateKeywordReasonLayouts(db);
 
 module.exports = db;

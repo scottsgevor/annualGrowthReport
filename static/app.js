@@ -4,7 +4,6 @@ const FALLBACK = {
   reportTerm: '',
   message: '（暂无寄语）',
   keyword: '待揭晓',
-  keywordReason: '',
   activity1Name: '（活动待补充）',
   activity1Date: '',
   activity1Work: '（工作内容待补充）',
@@ -38,7 +37,7 @@ const PLACEHOLDER_KEYS = [
   'name', 'department', 'joinDays', 'volunteerHours', 'activityCount', 'partner', 'message',
   'reportYear', 'reportTerm', 'activities', 'activity1Name', 'activity1Date', 'activity1Work',
   'activity2Name', 'activity2Date', 'activity2Work', 'partnerCount', 'partnerLine', 'partnerCaption',
-  'keyword', 'keywordReason', 'storyKicker', 'storyTitle', 'storyDate', 'storyBody', 'storyFooter',
+  'keyword', 'storyKicker', 'storyTitle', 'storyDate', 'storyBody', 'storyFooter',
   'defaultJoinDate', 'joinDate', 'ministerSignature',
 ];
 const NUMERIC_PLACEHOLDERS = new Set(['joinDays', 'volunteerHours', 'activityCount', 'partnerCount']);
@@ -416,7 +415,6 @@ function pageTemplate(page) {
       <p class="sub keyword-term" data-animate="fadeIn" data-delay="80ms"><span data-field="reportTerm"></span> · 校学生会回顾</p>
       <p class="line keyword-kicker" data-animate="fadeIn" data-delay="160ms">你的学期关键词是</p>
       <h2 class="huge keyword-main" data-animate="zoomIn" data-delay="220ms"><span data-field="keyword"></span></h2>
-      <p class="sub keyword-reason" data-animate="fadeInUp" data-delay="360ms" data-field="keywordReason"></p>
       <p class="sub activity-caption keyword-closing" data-animate="fadeInUp" data-delay="480ms">这是我们记得的、关于你的一个片段。还有更多面的你，值得在今后的相处中继续了解。</p>
     `;
   }
