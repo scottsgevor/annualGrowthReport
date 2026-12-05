@@ -132,6 +132,7 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 - **TLS/证书**：443 依赖 `certbot/conf/live/clab.foliagepeer.cn/`，缺证书 nginx 起不来，换机先签发；两套 cookie `secure` 默认 true（依赖 `trust proxy` + `X-Forwarded-Proto`），纯 HTTP 调试用 `COOKIE_SECURE=false`；`clearCookie` 带同样属性。
 - **撤销**：`lib/undo-buffer.js` 内存快照，15 分钟/20 条，重启清空；媒体文件删除不可撤销。
 - **页面注册表**：`pages` 表唯一来源（`lib/pages.js`）；修订 16 页 = 关键词开篇（`01-cover`，keyword）+ 时间轴两页（`02-timeline-1`/`03-timeline-2`）+ 志愿时长 + 8 story + memory/partners/message；story/timeline 为统一页，只用共享背景、不收成员图/附加图；timeline 支持排版。`/meta`/`/media`/`/api/report`/排版下拉都从注册表取；key 即背景槽位名；`rename` 搬迁素材/主题 key 并改写 `hidden_pages`；`DELETE` 清理隐藏引用；旧 key 经 `BACKGROUND_ALIASES` 回退（成员旧 key 优先，成员有新 key 以新 key 为准）；story 可进 layout，`extra` 忽略。
+- **13 页默认排版（`layout_mock_v1`）**：story 页统一 `x:40/w:310/align:left`（大标题 24、副标题 14、正文 14/1.9、页脚 12）；`03-hours`/`11-partners` 单位独立成行（`t-unit`，数字 `unit` 为空）；memory 两照片槽位 150×122；`15-message` 无副标题，署名文本须恰为 `——{{ministerSignature}}`。迁移只覆盖这 13 页，`01-cover` 与两页 timeline 不动。
 - **成员隐藏页面**：`parseHiddenPages` 唯一解析入口（只保留注册表存在的 key）；`UPSERT_SQL`/`RECORD_FIELDS`/`DB_COLUMN_HEADERS` 三处同步，否则编辑/撤销/归档恢复丢设置；`buildReport` 过滤为空回退全部启用页；管理端 strict 校验至少留一页可见。
 - **照片即背景**：关键词照片、回忆照片、伙伴/寄语合照都走成员图目录 `<key>.jpg`，非 DB 字段；排版 image 元素只用于 `/images/decor/`。
 - **附加图片**：存 `static/images/extras/<学号>/<pageKey>/`，不写库；按启用 key 扫描；排版 `extra` + `slot`（1 起）；未引用走底部画廊；统一页忽略；文件名即顺序；删页面/成员不清理磁盘。

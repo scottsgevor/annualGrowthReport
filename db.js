@@ -118,5 +118,7 @@ require('./lib/layout-migrate').migrateDefaultLayouts(db);
 require('./lib/layout-migrate').migrateRevisedLayouts(db);
 // 已废弃字段：清理主题排版里残留的占位符元素
 require('./lib/layout-migrate').migrateKeywordReasonLayouts(db);
+// 按阶段性排版方案调整 13 页默认排版（封面与 timeline 两页不动）
+require('./lib/layout-migrate').migrateMockLayouts(db);
 
 module.exports = db;
