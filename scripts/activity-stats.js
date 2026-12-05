@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // 统计成员活动参与：9 个部门名单 xlsx + 14 份活动认证 docx + 十佳时长表 xlsx
-// 用法: node scripts/activity-stats.js [数据 zip] [输出目录]
+// 用法: node scripts/activity-stats.js [数据 zip] [输出目录] [负责人名单.xlsx（可选）] [活动时长表.xlsx（可选）] [活动名称（可选）]
+// 负责人名单：sheet「名单汇总」，表头含 部门／类别 / 姓名 / 学号；标黄行暂不纳入
+// 活动时长表：表头含 姓名 与 总计* 列，总计 > 0 视为参与；活动名称缺省取文件名（去掉「场次与时长」）
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -9,6 +11,7 @@ const XLSX = require('xlsx');
 
 const TEN_ACTIVITY = '十佳初赛/复活赛';
 const TEST_ID = '11111111111';
+const SKIP_FILL_RGB = /^FFF0D4$/i;
 const BAD_NAME = /^(?:成员|团队|分工|活动|名称|主办|部门|北京大学学生会|统筹|场务|推送|摄影|主持|中控|舞台|赛务|外务|外联|内联|宣传|监察|策划|负责|带队|总结|编辑|制作|联络|总务|前期|美工|回顾|问卷|信息|文创|新媒体|执行导演|综合支持|新闻稿|组长|核心区|图书|读库|当当|猜书|画像|校园卡|图书馆|正版|编程|使用指南)/;
 
 const normName = value => String(value == null ? '' : value).replace(/\s+/g, '');
@@ -131,6 +134,79 @@ function parseRosters(files) {
   return { departments, people, nameToIds };
 }
 
+function isSkipMarked(sheet, row, fromCol, toCol) {
+  for (let c = fromCol; c <= toCol; c += 1) {
+    const cell = sheet[XLSX.utils.encode_cell({ r: row, c })];
+    const style = cell && cell.s;
+    if (!style || style.patternType === 'none') continue;
+    const rgb = style.fgColor && style.fgColor.rgb;
+    if (rgb && SKIP_FILL_RGB.test(rgb)) return true;
+  }
+  return false;
+}
+
+function readLeaderRoster(rosterPath) {
+  const book = XLSX.readFile(rosterPath, { cellStyles: true });
+  const sheetName = book.SheetNames.includes('名单汇总') ? '名单汇总' : book.SheetNames[0];
+  const sheet = book.Sheets[sheetName];
+  const range = XLSX.utils.decode_range(sheet['!ref']);
+  const rowCells = row => {
+    const cells = [];
+    for (let c = range.s.c; c <= range.e.c; c += 1) {
+      const cell = sheet[XLSX.utils.encode_cell({ r: row, c })];
+      cells.push(cell ? cellText(cell.v) : '');
+    }
+    return cells;
+  };
+  let headerRow = -1;
+  let header = [];
+  for (let r = range.s.r; r <= Math.min(range.e.r, range.s.r + 9); r += 1) {
+    const cells = rowCells(r);
+    if (cells.includes('姓名') && cells.includes('学号')) {
+      headerRow = r;
+      header = cells;
+      break;
+    }
+  }
+  if (headerRow < 0) throw new Error(`负责人名单缺少「姓名 / 学号」表头：${rosterPath}`);
+  const nameCol = header.indexOf('姓名');
+  const idCol = header.indexOf('学号');
+  const deptIndex = header.findIndex(name => name.includes('部门'));
+  const deptCol = deptIndex >= 0 ? deptIndex : -1;
+  const leaders = [];
+  for (let r = headerRow + 1; r <= range.e.r; r += 1) {
+    if (isSkipMarked(sheet, r, range.s.c, range.e.c)) continue;
+    const cells = rowCells(r);
+    const name = normName(cells[nameCol]);
+    const id = cellText(cells[idCol]);
+    const dept = deptCol >= 0 ? cellText(cells[deptCol]) : '';
+    if (!name) continue;
+    if (!id || id === '未查到' || !dept) continue;
+    leaders.push({ id, name, dept });
+  }
+  return leaders;
+}
+
+function mergeLeaderRoster(leaders, departments, people, nameToIds) {
+  const deptByName = new Map(departments.map(dept => [dept.name, dept]));
+  for (const leader of leaders) {
+    if (!deptByName.has(leader.dept)) {
+      const dept = { name: leader.dept, ids: [] };
+      departments.push(dept);
+      deptByName.set(leader.dept, dept);
+    }
+    const dept = deptByName.get(leader.dept);
+    if (!people.has(leader.id)) {
+      people.set(leader.id, { id: leader.id, name: leader.name, departments: [], activities: new Set(), tenScenes: 0, ten: false });
+      if (!nameToIds.has(leader.name)) nameToIds.set(leader.name, new Set());
+      nameToIds.get(leader.name).add(leader.id);
+    }
+    const person = people.get(leader.id);
+    if (!person.departments.includes(leader.dept)) person.departments.push(leader.dept);
+    dept.ids.push(leader.id);
+  }
+}
+
 function isNameToken(token) {
   if (!token || /[0-9A-Za-z]/.test(token) || BAD_NAME.test(token)) return false;
   if (token.includes('·')) return token.length >= 3 && token.length <= 12;
@@ -251,6 +327,26 @@ function parseTen(files, people, nameToIds) {
   return { matched, unmatched, skippedTest };
 }
 
+function parseActivityHours(filePath) {
+  const book = XLSX.readFile(filePath);
+  const sheet = book.Sheets[book.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true });
+  const headerIndex = rows.findIndex(row => row.map(cellText).includes('姓名'));
+  if (headerIndex < 0) throw new Error(`活动时长表缺少「姓名」表头：${filePath}`);
+  const header = rows[headerIndex].map(cellText);
+  const nameCol = header.indexOf('姓名');
+  const totalCol = header.findIndex(name => /^总计/.test(name));
+  if (totalCol < 0) throw new Error(`活动时长表缺少「总计」表头：${filePath}`);
+  const names = [];
+  for (const row of rows.slice(headerIndex + 1)) {
+    const name = normName(row[nameCol]);
+    if (!name) continue;
+    if ((Number(row[totalCol]) || 0) <= 0) continue;
+    names.push(name);
+  }
+  return names;
+}
+
 function pad(value) {
   return String(value).padStart(2, '0');
 }
@@ -258,14 +354,30 @@ function pad(value) {
 async function main() {
   const zipPath = process.argv[2] || path.join(os.homedir(), '校学生会2026秋数据.zip');
   const outDir = process.argv[3] || os.homedir();
+  const leaderRosterPath = process.argv[4] || '';
+  const activityHoursPath = process.argv[5] || '';
+  const activityNameArg = process.argv[6] || '';
   if (!fs.existsSync(zipPath)) {
     console.error(`找不到数据包：${zipPath}`);
+    process.exit(1);
+  }
+  if (leaderRosterPath && !fs.existsSync(leaderRosterPath)) {
+    console.error(`找不到负责人名单：${leaderRosterPath}`);
+    process.exit(1);
+  }
+  if (activityHoursPath && !fs.existsSync(activityHoursPath)) {
+    console.error(`找不到活动时长表：${activityHoursPath}`);
     process.exit(1);
   }
   fs.mkdirSync(outDir, { recursive: true });
 
   const files = await collectZip(zipPath);
   const { departments, people, nameToIds } = parseRosters(files);
+  if (leaderRosterPath) {
+    const before = people.size;
+    mergeLeaderRoster(readLeaderRoster(leaderRosterPath), departments, people, nameToIds);
+    console.log(`负责人名单：纳入 ${people.size - before} 人（标黄行已跳过）`);
+  }
   const docxFiles = Object.keys(files).filter(name => /\.docx$/i.test(name));
 
   const activityOrder = [];
@@ -313,6 +425,32 @@ async function main() {
     for (const activity of entry.activities) target.activities.add(activity);
   }
   activityUnmatched.set(TEN_ACTIVITY, new Set(ten.unmatched.keys()));
+
+  if (activityHoursPath) {
+    const activity = activityNameArg.trim()
+      || path.basename(activityHoursPath).replace(/\.xlsx$/i, '').replace(/场次与时长$/i, '').trim();
+    const names = parseActivityHours(activityHoursPath);
+    activityNames.push(activity);
+    activityOrder.push(activity);
+    activityMatched.set(activity, new Set());
+    const missing = new Set();
+    for (const name of names) {
+      const ids = nameToIds.get(name);
+      if (ids && ids.size > 0) {
+        for (const id of ids) {
+          const person = people.get(id);
+          person.activities.add(activity);
+          activityMatched.get(activity).add(id);
+        }
+      } else {
+        missing.add(name);
+        if (!unmatched.has(name)) unmatched.set(name, { name, id: '', dept: '', activities: new Set() });
+        unmatched.get(name).activities.add(activity);
+      }
+    }
+    activityUnmatched.set(activity, missing);
+    console.log(`附加活动：${activity}，名单内 ${activityMatched.get(activity).size} 人，名单外 ${missing.size} 人`);
+  }
 
   const activityIndex = new Map(activityOrder.map((name, index) => [name, index]));
   const personActivities = person => [...person.activities]
@@ -472,7 +610,7 @@ async function main() {
 
   const cross = [...people.values()].filter(person => person.departments.length > 1).length;
   console.log(`名单：${departments.length} 个部门，${departments.reduce((sum, d) => sum + d.ids.length, 0)} 行，${people.size} 人（跨部门 ${cross} 人）`);
-  console.log(`活动：${activityOrder.length} 个（docx ${docxFiles.length} + 十佳 1）`);
+  console.log(`活动：${activityOrder.length} 个（docx ${docxFiles.length} + 十佳 1${activityHoursPath ? ' + 附加 1' : ''}）`);
   console.log(`十佳：${activityMatched.get(TEN_ACTIVITY).size} 人匹配，名单外 ${ten.unmatched.size} 人，剔除测试行 ${ten.skippedTest} 行`);
   console.log(`名单内参与：${matchedParticipants.length} / ${people.size} 人，活动参与人次 ${participationTotal}`);
   console.log(`名单外：${unmatched.size} 人`);
