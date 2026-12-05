@@ -85,6 +85,20 @@ function toStudentDto(row, pageKeys) {
 module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid' }) {
   const router = express.Router();
 
+  // 跨站写请求防护：所有非只读请求必须来自同源（Origin 缺失时回退 Referer）
+  const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || '';
+  router.use((req, res, next) => {
+    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+    const raw = String(req.headers.origin || req.headers.referer || '');
+    let origin = '';
+    if (raw) {
+      try { origin = new URL(raw).origin; } catch { origin = ''; }
+    }
+    const expected = ALLOWED_ORIGIN || `${req.protocol}://${req.get('host')}`;
+    if (origin && origin === expected) return next();
+    res.status(403).json({ error: '跨站请求被拒绝' });
+  });
+
   /* ---------- 预编译语句 ---------- */
   const findAdmin = db.prepare('SELECT username, password_hash FROM admins WHERE username = ?');
   const adminExists = db.prepare('SELECT 1 FROM admins WHERE username = ?');

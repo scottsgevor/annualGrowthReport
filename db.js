@@ -77,6 +77,11 @@ db.exec(`
   );
 `);
 
+// 会话表迁移：绝对过期需要创建时间；expire 加索引，避免定时清理全表扫
+const sessionColumns = db.prepare('PRAGMA table_info(sessions)').all().map(column => column.name);
+if (!sessionColumns.includes('created_at')) db.exec('ALTER TABLE sessions ADD COLUMN created_at INTEGER');
+db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_expire ON sessions(expire)');
+
 // CREATE TABLE IF NOT EXISTS 不会给已存在的表补字段，老库需要手动补列
 const studentColumns = db.prepare('PRAGMA table_info(students)').all().map(column => column.name);
 for (const column of [

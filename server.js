@@ -1,5 +1,7 @@
 const express = require('express');
 const session = require('express-session');
+const crypto = require('crypto');
+const path = require('path');
 const db = require('./db');
 const media = require('./lib/media');
 const themes = require('./lib/themes');
@@ -59,6 +61,103 @@ const studentSession = session({
 // 否则几百人的批量文本会先被全局默认的 100kb 上限拦成 413
 app.use('/api/admin', adminSession, createAdminRouter({ db, cookieName: ADMIN_COOKIE_NAME }));
 
+/* ---------- 静态媒体鉴权（nginx auth_request 回调） ---------- */
+// nginx 对 /images/、/music/ 发子请求；这里自己解析两套 cookie，避免一个请求上叠两个 session 中间件
+const findMediaOwner = db.prepare('SELECT bg_dir, bg_music FROM students WHERE student_id = ?');
+const adminAccountExists = db.prepare('SELECT 1 FROM admins WHERE username = ?');
+
+function cookieValue(req, name) {
+  const header = req.headers.cookie;
+  if (!header) return null;
+  for (const part of header.split(';')) {
+    const index = part.indexOf('=');
+    if (index < 0) continue;
+    if (part.slice(0, index).trim() !== name) continue;
+    try { return decodeURIComponent(part.slice(index + 1).trim()); } catch { return null; }
+  }
+  return null;
+}
+
+// 与 cookie-signature 的 sign(val, secret) 保持一致：base64 HMAC-SHA256 去掉尾部 =
+function unsignedSessionId(req, name) {
+  const raw = cookieValue(req, name);
+  if (!raw || !raw.startsWith('s:')) return null;
+  const signed = raw.slice(2);
+  const dot = signed.lastIndexOf('.');
+  if (dot <= 0) return null;
+  const sid = signed.slice(0, dot);
+  const signature = signed.slice(dot + 1);
+  const expected = crypto.createHmac('sha256', SESSION_SECRET).update(sid).digest('base64').replace(/=+$/, '');
+  const provided = Buffer.from(signature);
+  const wanted = Buffer.from(expected);
+  if (provided.length !== wanted.length || !crypto.timingSafeEqual(provided, wanted)) return null;
+  return sid;
+}
+
+function loadSession(sid) {
+  if (!sid) return Promise.resolve(null);
+  return new Promise(resolve => sessionStore.get(sid, (error, sess) => resolve(error ? null : sess)));
+}
+
+function ownedMediaName(name, studentId, owner) {
+  if (!name) return false;
+  if (name === studentId || name === owner.bgDir) return true;
+  if (owner.bgMusic) {
+    if (name === owner.bgMusic || name === path.parse(owner.bgMusic).name) return true;
+  }
+  return false;
+}
+
+app.get('/api/media-auth', async (req, res) => {
+  let target = String(req.headers['x-original-uri'] || '');
+  const cut = target.indexOf('?');
+  if (cut >= 0) target = target.slice(0, cut);
+  try { target = decodeURIComponent(target); } catch { return res.status(401).end(); }
+  if (!target.startsWith('/')) return res.status(401).end();
+
+  // 纵深防御：decor 与字体本就公开
+  if (target.startsWith('/images/decor/') || target.startsWith('/fonts/')) return res.status(200).end();
+
+  const adminSess = await loadSession(unsignedSessionId(req, ADMIN_COOKIE_NAME));
+  if (adminSess && adminSess.admin && adminAccountExists.get(adminSess.admin.name)) return res.status(200).end();
+
+  const studentSess = await loadSession(unsignedSessionId(req, COOKIE_NAME));
+  const studentId = studentSess && studentSess.studentId;
+  if (!studentId) return res.status(401).end();
+
+  if (target.startsWith('/images/')) {
+    const rest = target.slice('/images/'.length);
+    const slash = rest.indexOf('/');
+    // images 根目录下的共享背景图：所有已登录成员都可使用
+    if (slash < 0) return res.status(200).end();
+    const seg = rest.slice(0, slash);
+    // 活动一览照片是给全体成员看的
+    if (seg === 'activities') return res.status(200).end();
+    if (seg === 'decor') return res.status(200).end();
+    const owner = findMediaOwner.get(studentId) || {};
+    const normalized = { bgDir: owner.bg_dir, bgMusic: owner.bg_music };
+    if (seg === 'extras') {
+      const match = /^extras\/([^/]+)\//.exec(rest);
+      const ownerId = match && match[1];
+      if (ownerId && ownedMediaName(ownerId, studentId, normalized)) return res.status(200).end();
+      return res.status(403).end();
+    }
+    if (ownedMediaName(seg, studentId, normalized)) return res.status(200).end();
+    return res.status(403).end();
+  }
+
+  if (target.startsWith('/music/')) {
+    const rest = target.slice('/music/'.length);
+    if (!rest || rest.includes('/')) return res.status(403).end();
+    const owner = findMediaOwner.get(studentId) || {};
+    const base = path.parse(rest).name;
+    if (ownedMediaName(base, studentId, { bgDir: owner.bg_dir, bgMusic: owner.bg_music })) return res.status(200).end();
+    return res.status(403).end();
+  }
+
+  return res.status(403).end();
+});
+
 // 成员端会话（管理路由之后挂载）
 app.use(studentSession);
 
@@ -93,8 +192,8 @@ function recordFailure(req, studentId) {
 }
 
 function clearFailures(req, studentId) {
+  // 只清该学号的失败计数：知道一个有效账号就能顺手清空 IP 配额，等于让限流失效
   studentLimiter.succeed(`student:${studentId}`);
-  ipLimiter.succeed(`ip:${req.ip}`);
 }
 
 function lockedResponse(res, seconds) {
