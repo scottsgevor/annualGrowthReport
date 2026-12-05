@@ -1227,6 +1227,10 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
 
   // 流式接收归档包：不能挂 express.raw，否则 GB 级内容会整包进内存
   router.post('/archives/upload', requireAdmin, (req, res) => {
+    const declared = Number(req.headers['content-length']);
+    if (Number.isFinite(declared) && declared > archives.MAX_UPLOAD_BYTES) {
+      return res.status(413).json({ error: '归档包超过 2GB 上限' });
+    }
     archives.ensureDirs();
     const token = randomUUID();
     const partPath = path.join(archives.TMP_DIR, `${token}.part`);
@@ -1258,6 +1262,13 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       output.destroy();
       cleanup();
       answer(tooLarge ? 413 : 400, { error: tooLarge ? '归档包超过 2GB 上限' : '上传已中断' });
+    });
+    // req.destroy(error) 会触发这里；没有监听器时 'error' 事件会直接打崩进程
+    req.on('error', (error) => {
+      output.destroy();
+      cleanup();
+      answer(tooLarge ? 413 : 400, { error: tooLarge ? '归档包超过 2GB 上限' : '上传失败，请重试' });
+      console.error('[archives] 上传流错误：', error.message);
     });
     output.on('error', (error) => {
       cleanup();

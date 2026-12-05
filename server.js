@@ -26,6 +26,16 @@ if (!SESSION_SECRET) {
   process.exit(1);
 }
 
+// 未捕获异常会清空限流/撤销缓冲等内存态；记录后退出，交给 restart: unless-stopped 拉起一致性更好的新进程
+process.on('unhandledRejection', (reason) => {
+  console.error('[fatal] unhandledRejection:', reason);
+  process.exit(1);
+});
+process.on('uncaughtException', (error) => {
+  console.error('[fatal] uncaughtException:', error);
+  process.exit(1);
+});
+
 const app = express();
 app.set('trust proxy', 1);
 
