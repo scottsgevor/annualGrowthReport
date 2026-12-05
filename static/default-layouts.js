@@ -10,7 +10,8 @@
     const type = page && page.type;
     const config = (page && page.config) || {};
     const line = (id, y, text, opts = {}) => ({
-      id, type: 'text', x: 25, y, w: 340, text,
+      id, type: 'text', x: opts.x === undefined ? 25 : opts.x, y,
+      w: opts.w === undefined ? 340 : opts.w, text,
       unit: opts.unit || '', font: opts.font || 'body', size: opts.size || 15, weight: opts.weight || 400,
       color: '#f4f7ff', align: opts.align || 'center', lineHeight: opts.lineHeight || 1.4,
       opacity: opts.opacity === undefined ? 0.72 : opts.opacity, z: 1,
@@ -42,9 +43,10 @@
         ];
       }
       return [
-        line('t-line', 330, '这一学期，你的志愿时长累计已达'),
-        number('t-num', 372, '{{volunteerHours}}', '小时'),
-        line('t-sub', 490, '这些时间，成为了你与校园之间，一份具体而真切的连接。', { size: 13, lineHeight: 1.8 }),
+        line('t-line', 285, '这一学期，你的志愿时长累计已达'),
+        number('t-num', 320, '{{volunteerHours}}', ''),
+        line('t-unit', 408, '小时', { size: 14, opacity: 0.72 }),
+        line('t-sub', 502, '这些时间，成为了你与校园之间，一份具体而真切的连接。', { size: 13, lineHeight: 1.8 }),
       ];
     }
     if (type === 'activities') {
@@ -59,21 +61,22 @@
       const index = config.index === 2 ? 2 : 1;
       const prefix = index === 1 ? '这一次，你负责：' : '这一次，你承担了：';
       return [
-        line('t-title', 135, '活动回忆'),
-        name('t-name', 185, `{{activity${index}Name}}`, 28),
+        line('t-title', 137, '活动回忆', { size: 13, opacity: 0.72 }),
+        name('t-name', 187, `{{activity${index}Name}}`, 28),
         line('t-date', 250, `{{activity${index}Date}}`, { size: 13, opacity: 0.6 }),
         line('t-work', 290, `${prefix}{{activity${index}Work}}`, { size: 15, lineHeight: 1.8, opacity: 0.85 }),
-        photo('t-photo-1', 1, { x: 25, y: 415, w: 160, h: 170, fit: 'contain' }),
-        photo('t-photo-2', 2, { x: 205, y: 415, w: 160, h: 170, fit: 'contain' }),
-        line('t-sub', 685, index === 1 ? '照片留下了那个瞬间，这几行文字，记下你为它做过的事。' : '换一个现场，再看看当时的自己。那一天的你，有没有留下什么新的收获？', { size: 13, lineHeight: 1.6 }),
+        photo('t-photo-1', 1, { x: 40, y: 399, w: 150, h: 122, fit: 'contain', radius: 12 }),
+        photo('t-photo-2', 2, { x: 200, y: 399, w: 150, h: 122, fit: 'contain', radius: 12 }),
+        line('t-sub', 574, index === 1 ? '照片留下了那个瞬间，这几行文字，记下你为它做过的事。' : '换一个现场，再看看当时的自己。那一天的你，有没有留下什么新的收获？', { size: 13, lineHeight: 1.6 }),
       ];
     }
     if (type === 'partners') {
       return [
-        line('t-line', 200, '同行伙伴'),
-        number('t-num', 240, '{{partnerCount}}', '位'),
-        line('t-sub', 360, '{{partnerCaption}}', { size: 13, lineHeight: 1.7 }),
-        photo('t-photo-1', 1, { x: 55, y: 470, w: 280, h: 200, radius: 14 }),
+        line('t-line', 157, '同行伙伴'),
+        number('t-num', 199, '{{partnerCount}}', ''),
+        line('t-unit', 305, '位伙伴', { size: 14, opacity: 0.72 }),
+        line('t-sub', 358, '{{partnerCaption}}', { size: 13, lineHeight: 1.7 }),
+        photo('t-photo-1', 1, { x: 45, y: 454, w: 300, h: 200, radius: 14 }),
       ];
     }
     if (type === 'keyword') {
@@ -87,10 +90,9 @@
     }
     if (type === 'message') {
       return [
-        line('t-kicker', 150, '部长寄语', { size: 14, opacity: 0.7 }),
-        line('t-title', 190, '有些话想对你说', { font: 'display', size: 30, weight: 700, lineHeight: 1.3, opacity: 1 }),
-        line('t-message', 260, '{{message}}', { size: 16, lineHeight: 1.9, align: 'left', opacity: 1 }),
-        line('t-signature', 650, '——{{ministerSignature}}', { size: 13, align: 'right', opacity: 0.7 }),
+        line('t-kicker', 121, '部长寄语', { x: 40, w: 310, align: 'left', font: 'display', size: 24, weight: 700, lineHeight: 1.25, opacity: 1 }),
+        line('t-message', 202, '{{message}}', { x: 40, w: 310, align: 'left', size: 15, lineHeight: 1.9, opacity: 0.9 }),
+        line('t-signature', 660, '——{{ministerSignature}}', { x: 40, w: 310, align: 'right', size: 13, opacity: 0.7 }),
       ];
     }
     if (type === 'timeline') {
@@ -113,16 +115,16 @@
     }
     if (type === 'story') {
       const elements = [
-        line('t-kicker', 150, '{{storyKicker}}', { size: 13, opacity: 0.55 }),
-        line('t-title', 190, '{{storyTitle}}', { font: 'display', size: 30, weight: 700, lineHeight: 1.3, opacity: 1 }),
+        line('t-kicker', 104, '{{storyKicker}}', { x: 40, w: 310, align: 'left', font: 'display', size: 24, weight: 700, lineHeight: 1.25, opacity: 1 }),
+        line('t-title', 160, '{{storyTitle}}', { x: 40, w: 310, align: 'left', size: 14, lineHeight: 1.4, opacity: 0.85 }),
       ];
       if (config.date) {
-        elements.push(line('t-date', 260, '{{storyDate}}', { font: 'display', size: 36, weight: 700, lineHeight: 1.2, opacity: 1 }));
-        elements.push(line('t-body', 340, '{{storyBody}}', { size: 14, lineHeight: 1.9, align: 'left', opacity: 0.85 }));
+        elements.push(line('t-date', 215, '{{storyDate}}', { x: 40, w: 310, align: 'left', size: 14, lineHeight: 1.4, opacity: 0.6 }));
+        elements.push(line('t-body', 262, '{{storyBody}}', { x: 40, w: 310, align: 'left', size: 14, lineHeight: 1.9, opacity: 0.85 }));
       } else {
-        elements.push(line('t-body', 260, '{{storyBody}}', { size: 14, lineHeight: 1.9, align: 'left', opacity: 0.85 }));
+        elements.push(line('t-body', 215, '{{storyBody}}', { x: 40, w: 310, align: 'left', size: 14, lineHeight: 1.9, opacity: 0.85 }));
       }
-      elements.push(line('t-footer', 720, '{{storyFooter}}', { size: 12, opacity: 0.5 }));
+      elements.push(line('t-footer', 720, '{{storyFooter}}', { x: 40, w: 310, align: 'left', size: 12, opacity: 0.5 }));
       return elements;
     }
     return [];
@@ -138,22 +140,22 @@
     if (page.type === 'memory') {
       const work = elements.find(element => element.type === 'text' && /activity[12]Work/.test(element.text || ''));
       const sub = elements.find(element => element.type === 'text' && (element.id === 't-sub' || /定格一次投入|再看一个瞬间/.test(element.text || '')));
-      let y = existing ? existing.y : (work ? work.y + estimatedTextHeight(work) + 14 : 380);
-      let h = existing ? existing.h : 170;
+      let y = existing ? existing.y : (work ? work.y + estimatedTextHeight(work) + 14 : 399);
+      let h = existing ? existing.h : 122;
       if (!existing && sub && sub.y > y + 60) h = Math.min(h, sub.y - y - 14);
       h = Math.max(60, h);
       y = Math.min(y, 844 - h - 44);
       return [
-        { slot: 1, x: 25, y, w: 160, h, radius: 12 },
-        { slot: 2, x: 205, y, w: 160, h, radius: 12 },
+        { slot: 1, x: 40, y, w: 150, h, radius: 12 },
+        { slot: 2, x: 200, y, w: 150, h, radius: 12 },
       ];
     }
     if (page.type === 'partners') {
       const caption = elements.find(element => element.type === 'text' && /partnerCaption/.test(element.text || ''));
-      let y = existing ? existing.y : (caption ? caption.y + estimatedTextHeight(caption) + 14 : 400);
+      let y = existing ? existing.y : (caption ? caption.y + estimatedTextHeight(caption) + 14 : 454);
       const h = existing ? existing.h : 200;
       y = Math.min(y, 844 - h - 44);
-      return [{ slot: 1, x: 55, y, w: 280, h, radius: 14 }];
+      return [{ slot: 1, x: 45, y, w: 300, h, radius: 14 }];
     }
     return [];
   }
