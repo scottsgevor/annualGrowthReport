@@ -26,8 +26,8 @@ const LIST_LIMIT_MAX = 2000;
 const LIST_IDS_MAX = 10000;
 const PREVIEW_ITEMS_MAX = 300;
 
-// 用户名不存在时也走一次 bcrypt，避免用响应耗时探测管理员是否存在
-const DUMMY_HASH = bcrypt.hashSync('not-a-real-admin-password', 10);
+// 用户名不存在时也走一次 bcrypt，避免用响应耗时探测管理员是否存在（固定哈希，启动时不再同步算 bcrypt）
+const DUMMY_HASH = '$2b$10$dFekXG8aoBwTkcCwezU4.eM3jKwY.20O0jmHoFKjUo4Glz8Z4.oDq';
 
 // 各字段的中文表头，单条新增/编辑与批量导入共用同一套规则
 const FIELD_TO_HEADER = {
@@ -559,12 +559,28 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     const entry = undos.take(token);
     if (!entry) return res.status(404).json({ error: '撤销已过期或已使用过' });
 
+    // 撤销会用快照整行回写；先记录快照之后被改过的字段，提醒这次撤销会覆盖它们
+    const overwritten = [];
+    for (const row of entry.rows) {
+      const current = findStudent.get(row.student_id);
+      if (!current) continue;
+      const fields = Object.keys(row).filter(key => key !== 'student_id'
+        && String(current[key] == null ? '' : current[key]) !== String(row[key] == null ? '' : row[key]));
+      if (fields.length > 0) overwritten.push({ studentId: row.student_id, fields });
+    }
+
     const run = db.transaction(() => {
       for (const id of entry.removeIds || []) deleteStudent.run(id);
       for (const row of entry.rows) restoreStudent.run(row);
     });
     run();
-    res.json({ success: true, label: entry.label, restored: entry.rows.length });
+    res.json({
+      success: true,
+      label: entry.label,
+      restored: entry.rows.length,
+      overwritten: overwritten.slice(0, 50),
+      overwrittenCount: overwritten.length,
+    });
   });
 
   /* ---------- 批量操作 ---------- */
@@ -866,7 +882,8 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       }
       return parsed;
     } catch (err) {
-      res.status(400).json({ error: `无法解析这个 Excel：${err.message}` });
+      console.error('[import] Excel 解析失败：', err);
+      res.status(400).json({ error: '无法解析这个 Excel，请确认文件格式正确且未损坏' });
       return null;
     }
   }
@@ -1272,7 +1289,8 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     });
     output.on('error', (error) => {
       cleanup();
-      answer(500, { error: `保存上传文件失败：${error.message}` });
+      console.error('[archives] 保存上传文件失败：', error.message);
+      answer(500, { error: '保存上传文件失败，请查看服务端日志' });
     });
     output.on('close', async () => {
       if (finished) return;
@@ -1296,7 +1314,9 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
         answer(201, { token: uploadToken, preview: publicPreview(preview) });
       } catch (error) {
         cleanup();
-        answer(error.status || 400, { error: error.message || '归档包无法读取' });
+        if (error.status) return answer(error.status, { error: error.message });
+        console.error('[archives] 归档包无法读取：', error);
+        answer(400, { error: '归档包无法读取，文件可能已损坏' });
       }
     });
 
@@ -1407,10 +1427,10 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     }
   });
 
-  router.delete('/archives/:key', requireAdmin, (req, res, next) => {
+  router.delete('/archives/:key', requireAdmin, async (req, res, next) => {
     try {
-      if (archives.currentBusy()) return res.status(409).json({ error: `另一个${archives.currentBusy()}操作正在进行` });
-      res.json({ success: true, ...archives.deleteArchive(req.params.key) });
+      const result = await archives.withLock('删除归档', async () => archives.deleteArchive(req.params.key));
+      res.json({ success: true, ...result });
     } catch (err) {
       if (err.status) return res.status(err.status).json({ error: err.message });
       next(err);

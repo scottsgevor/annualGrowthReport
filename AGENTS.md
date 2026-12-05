@@ -18,7 +18,7 @@ themes(id PK, name, config TEXT JSON, is_default, created_at, updated_at)
 pages(key PK, type, title, position, enabled, config TEXT JSON, created_at)
 timeline_activities(id PK, title, date_label, photo, part, position)
 settings(key PK, value)
-sessions(sid PK, sess, expire)
+sessions(sid PK, sess, expire, created_at)
 admins(username PK, password_hash, created_at, password_changed_at, last_login_at)
 ```
 
@@ -108,7 +108,7 @@ docker compose exec -T app node scripts/set-admin.js admin --delete
 | `GET /meta` | 表头、页面注册表（`pages`/`pageKeys`/`memberPageKeys`/`storyPageKeys`）、学期 `reportYear`/`reportSeason`/`reportTerm`、默认入会日期 `defaultJoinDate`/`defaultJoinDateText`、登录页前言与样式、大小上限、扩展名、字体预设、`media.writable` |
 | `GET /pages`、`POST /pages`、`PUT /pages/:key`、`DELETE /pages/:key` | 页面注册表列表 / 新增 / 更新（标题/类型/配置/启用）/ 删除；`POST /pages/:key/move` 调整顺序；`POST /pages/:key/rename` 安全改 key（搬迁素材/主题）；`PUT /settings` 改学期 `reportYear`/`reportSeason`/`reportTerm`、默认入会日期 `defaultJoinDate`、登录页前言或登录页样式 `loginStyle` |
 | `GET/POST /timeline/activities`、`PUT/DELETE /timeline/activities/:id`、`POST /timeline/activities/:id/move`、`POST/DELETE /timeline/activities/:id/photo` | 全体活动一览数据：列表 / 新增 / 更新（日期/名称/分页）/ 删除 / 上下移动 / 上传或删除活动照片（raw 字节，5MB，jpg/jpeg/png/webp，写 `static/images/activities/<id>.<ext>`） |
-| `GET /students?q=&limit=` | 成员列表，搜索用 `instr()` |
+| `GET /students?q=&limit=`、`GET /students/ids?q=` | 成员列表（上限 2000，响应带 `limit`/`truncated`），搜索用 `instr()`；`/students/ids` 返回全部匹配学号（上限 10000）供「全选全部」 |
 | `POST /students` / `PUT /students/:id` / `DELETE /students/:id` | 新增 / 局部更新 / 删除（并清会话） |
 | `POST /students/batch` | 批量编辑 `set`（部门/入会日期/志愿时长/活动次数/活动记录/两次回忆/伙伴人数/学期关键词/关键词依据/部长寄语/部长署名/背景图目录/背景音乐/隐藏页面（`hiddenPages` 数组）/主题）、`autoActivities`（按各人回忆名称生成活动记录）；最多 500 人 |
 | `POST /students/batch-delete`、`POST /students/undo` | 批量删除、按一次性 token 撤销上一次改动 |
@@ -148,7 +148,7 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 
 ## 7. 部署与运维
 
-**Compose**：`report-app`（容器内 3000，不映射端口）+ `report-nginx`（`${HTTP_PORT:-80}:80`、`${HTTPS_PORT:-443}:443`）+ 一次性 `acme` 服务（`profiles: ["acme"]`，镜像 `acme-sh:local`，只在签发/续期时用 `docker compose --profile acme run` 调用）。`app` 挂载数据卷 `sqlite_data:/app/data`、`./import`、`./static`（**读写**）、`${ARCHIVE_HOST_DIR:-./archives}:/app/archives`（归档包，独立于数据库卷）；`nginx` 挂载 `./nginx`（目录）、`./static`（只读）、`./certbot/conf:/etc/letsencrypt:ro`、`./certbot/www:/var/www/certbot:ro`；`acme` 挂载 `./certbot/conf:/acme.sh`。acme.sh 镜像默认 `AUTO_UPGRADE=1` 会尝试连 GitHub 升级（本网络不稳定），compose 与 `certbot/conf/account.conf` 均已设为 0。上传文件属主是 root，宿主机原地覆盖会 EACCES，先删/`mv` 或 `sudo chown`。`app.build.network: host`（容器 bridge 无 IPv6 路由，构建期借用宿主机网络）。
+**Compose**：`report-app`（容器内 3000，不映射端口）+ `report-nginx`（`${HTTP_PORT:-80}:80`、`${HTTPS_PORT:-443}:443`）+ 一次性 `acme` 服务（`profiles: ["acme"]`，镜像 `acme-sh:local`，只在签发/续期时用 `docker compose --profile acme run` 调用）。`app` 挂载数据卷 `sqlite_data:/app/data`、`./import`、`./static`（**读写**）、`${ARCHIVE_HOST_DIR:-./archives}:/app/archives`（归档包，独立于数据库卷）、`./backups:/app/backups`（数据库在线备份，不能放数据库卷内）；`nginx` 挂载 `./nginx`（目录）、`./static`（只读）、`./certbot/conf:/etc/letsencrypt:ro`、`./certbot/www:/var/www/certbot:ro`；`acme` 挂载 `./certbot/conf:/acme.sh`。acme.sh 镜像默认 `AUTO_UPGRADE=1` 会尝试连 GitHub 升级（本网络不稳定），compose 与 `certbot/conf/account.conf` 均已设为 0。上传文件属主是 root，宿主机原地覆盖会 EACCES，先删/`mv` 或 `sudo chown`。`app.build.network: host`（容器 bridge 无 IPv6 路由，构建期借用宿主机网络）。
 
 **镜像**：`node:24.22.1-alpine` 多阶段构建，`npm ci --omit=dev --ignore-scripts`，运行阶段只拷贝依赖与代码。Docker Hub 直连不可达，用 `docker.m.daocloud.io` 拉取后 retag；npm 走 `registry.npmmirror.com`；better-sqlite3 自带 musl 预编译，无需编译工具链；SheetJS 用 `vendor/xlsx-0.20.3.tgz` 的 `file:` 依赖。
 
@@ -161,7 +161,7 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 - 安全头：nosniff、X-Frame-Options、Referrer-Policy、CSP（`default-src 'self'`，`script-src 'self'`，样式允许内联）。
 - `keepalive_timeout 300s`；`client_max_body_size 12m` + JSON 413（音乐 10MB 需留余量）；gzip 仅文本类，`/api` 与图片显式关闭；HSTS `max-age=15552000`（180 天，不加 includeSubDomains/preload），片段只在 443 server 引用，HTTP 响应不带 HSTS。
 
-**常用命令**：部署/重建 `docker compose up -d --build`；看日志 `docker compose logs -f app`；改 nginx 后 `docker compose exec nginx nginx -s reload`；改前端静态文件直接刷新，无需重启；停止 `docker compose down`；备份数据库 `docker run --rm -v sqlite_data:/data -v $(pwd):/backup alpine tar cvf /backup/backup.tar /data`。证书手动续期 `docker compose --profile acme run --rm -T acme --cron`（systemd timer `annual-report-cert-renew.timer` 每天 03:17 跑 `scripts/renew-cert.sh`，`deploy/` 下有 unit，需 root 安装）；`./certbot/conf` 含账户与私钥，需随备份（root 权限）。归档包不在数据库卷内，需单独备份/轮转 `./archives`（或把 `ARCHIVE_HOST_DIR` 指到另一块盘）。
+**常用命令**：部署/重建 `docker compose up -d --build`；看日志 `docker compose logs -f app`；改 nginx 后 `docker compose exec nginx nginx -s reload`；改前端静态文件直接刷新，无需重启；停止 `docker compose down`；备份数据库 `docker compose exec -T app node scripts/backup-db.js`（在线 backup API，默认写 `/app/backups`，保留 14 份；systemd timer `annual-report-db-backup.timer` 每天 04:07 跑 `scripts/backup-db.sh`，需 root 安装）。证书手动续期 `docker compose --profile acme run --rm -T acme --cron`（systemd timer `annual-report-cert-renew.timer` 每天 03:17 跑 `scripts/renew-cert.sh`，`deploy/` 下有 unit，需 root 安装）；`./certbot/conf` 含账户与私钥，需随备份（root 权限）。归档包与数据库备份都不在数据库卷内，需分别备份/轮转 `./archives`、`./backups`。
 
 **目录**：`server.js`（入口）/ `db.js`（建库迁移）/ `session-store.js` / `rate-limit.js` / `lib/student-records.js`（成员规则）/ `lib/media.js`（资源解析与写入）/ `lib/themes.js`（主题）/ `lib/undo-buffer.js` / `routes/admin.js` / `scripts/*`；`static/` 含页面、`vendor/`、`images/`（不入库）、`music/`（不入库）、`fonts/presets/`（入库）与 `fonts/custom/`（不入库，随宿主机 `static/` 备份）。
 
@@ -186,6 +186,11 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 - **动态页面**：`app.js buildSlides` 按页面类型生成 slide；重新登录先 `swiper.destroy(true,false)` 再重建；结尾按钮是静态节点 `#endingActions`，移动到最后一个 slide，不丢事件。
 - **响应约定**：`/api` 全部 `no-store`；`OPTIONS` 与方法不匹配统一 404；错误 JSON `{error}`。
 - **性能**：约 400 rps，并发 25 以上延迟上升但不报错；扩容方向是多实例 + nginx，而不是改业务代码。
+- **SQLite/备份**：`db.js` 启动即设 `journal_mode=WAL`、`busy_timeout=5000`、`synchronous=NORMAL`；数据库备份只走 `scripts/backup-db.js` 的在线 backup API（禁止热拷贝 `.db`），备份落宿主机 `./backups`；归档恢复前在 `archives/tmp/` 留 DB 快照（响应 `rollbackDb`），被替换文件移入 `static/.trash-*`，二者由 `cleanupStale` 24 小时回收；恢复前按所选类别解压体积 ×2 预检磁盘空间。`server.requestTimeout` 仍为全局 1 小时的取舍：归档上传可达 GB 级、Node 无按路由覆盖总超时的安全方式，靠 nginx `client_body_timeout 3600s` 与限流兜底。
+- **媒体鉴权**：nginx `auth_request /api/media-auth`（`internal`，带 `X-Original-URI` 与 Cookie）保护 `/images/`（`/images/decor/` 除外）与 `/music/`；应用端自行校验两套 cookie 签名（不叠双 session 中间件）。`/images/decor/`、`/fonts/` 公开；管理员会话放行全部；成员只放行 `images/<学号或 bg_dir>/`、`images/extras/<学号或 bg_dir>/`、`music/<学号或 bg_dir 或 bg_music>`，`images/` 根目录共享图与 `images/activities/` 对所有已登录成员开放；其余 403，未登录 401。媒体响应 `Cache-Control: private`，鉴权端点 `no-store`。
+- **管理端 Origin**：`createAdminRouter` 最前面的中间件对所有非 GET/HEAD/OPTIONS 校验 `Origin`（缺失回退 `Referer`）必须等于 `ALLOWED_ORIGIN` 或 `req.protocol://req.get('host')`，否则 403；浏览器同源 fetch 均带 Origin，脚本调用需显式带头。
+- **会话绝对过期**：`sessions.created_at` + `idx_sessions_expire`；管理员 12h、成员 7d 绝对上限，`touch` 只延长滑动窗口且 `MIN(now+maxAge, created_at+absolute)`；老会话 `created_at` 为 NULL 时首次访问回填。滚动续期不能突破绝对上限。
+- **进程异常**：`server.js` 对 `unhandledRejection`/`uncaughtException` 记录后 `exit(1)`（靠 `restart: unless-stopped` 拉起）；归档上传路由必须同时监听 `req 'error'` 与 `aborted`，并用 `Content-Length` 预检 413，缺任一都会因未处理事件打崩进程。`/api/health` 只返回 `{ok,time}`，不泄露环境。
 
 ## 9. 验证清单
 
@@ -204,6 +209,8 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 - 管理端：页面注册表、批量操作与撤销、批量媒体、登录页样式、按文件名归属、外观编辑与真实预览（timeline 元素真实渲染）、活动行缩略图与大图预览、提示/对话框样式。
 - 归档：生成 → 下载 → 上传预览 → 四类全选/单选恢复（名单/照片/音乐/活动总览互不影响）→ 报告正常；只恢复照片时 `images/activities` 不变；活动总览 0 张照片也清空当前活动照片目录；活动 `photo` 含路径/`..` 被拒；旧包禁用活动总览且预览照片数排除 `images/activities`；损坏包/路径穿越/符号链接/超限被拒；同年覆盖确认；删除快照；`./archives` 落盘且不进数据库卷。
 - 覆盖入口：Excel/文本 `replace` 预览删除数、错误行拒绝、撤销还原；批量上传前清空成员照片/音乐，共享图与 decor 保留；并发第二次归档/恢复 409。
+- 数据安全：临时库验证 WAL + 在线备份可打开且行数一致（students/pages/themes/settings/admins/timeline_activities）；成员列表 >2000 时横幅与「全选全部」覆盖全部匹配项；归档恢复保留 DB 快照与 trash 24h、空间不足 409 且无写入。
+- 鉴权：匿名访问成员图/活动图/音乐 401，decor/字体 200；成员登录后自己的图/共享图/活动图/音乐 200、他人 extras 403；管理员 cookie 可读全部；管理端写请求异源 403、同源/Referer 200；同学号失败计数不被成功登录清空；管理员 13h 会话失效、成员 6d 会话有效；锁文件版本 0 漏洞。
 - 移动端手测：iPhone/Android 字体加载无跳动、自动播放被拦、动画帧率正常。
 
 ## 10. 页面排版

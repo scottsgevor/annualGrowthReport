@@ -269,7 +269,8 @@ function undoToast(undo) {
 async function runUndo(token) {
   try {
     const result = await request('/students/undo', { method: 'POST', body: { token } });
-    toast(`已还原 ${result.restored} 位成员（${result.label}）`);
+    const extra = result.overwrittenCount > 0 ? `；覆盖了 ${result.overwrittenCount} 人自上次操作后的新改动` : '';
+    toast(`已还原 ${result.restored} 位成员（${result.label}）${extra}`);
     await loadStudents();
     await loadMedia();
   } catch (error) {
@@ -1987,7 +1988,7 @@ $('#commitTextBtn').addEventListener('click', async () => {
     await loadMedia();
     const summary = `导入完成：写入 ${result.imported} 条，无变化 ${result.unchanged} 条，跳过 ${result.skipped.length} 条`
       + (result.cleared ? `；已清空旧名单 ${result.cleared} 人` : '');
-    toast(summary, result.undo ? undoToast(result.undo) : {});
+    toast(result.undo ? summary : `${summary}（本次改动不可撤销）`, result.undo ? undoToast(result.undo) : {});
   } catch (error) {
     if (error.status === 401) return showLogin('登录已过期，请重新登录');
     showError(error);
@@ -2044,7 +2045,7 @@ $('#commitExcelBtn').addEventListener('click', async () => {
     await loadMedia();
     const summary = `导入完成：写入 ${result.imported} 条，无变化 ${result.unchanged} 条，跳过 ${result.skipped.length} 条`
       + (result.cleared ? `；已清空旧名单 ${result.cleared} 人` : '');
-    toast(summary, result.undo ? undoToast(result.undo) : {});
+    toast(result.undo ? summary : `${summary}（本次改动不可撤销）`, result.undo ? undoToast(result.undo) : {});
   } catch (error) {
     if (error.status === 401) return showLogin('登录已过期，请重新登录');
     showError(error);

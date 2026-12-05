@@ -213,11 +213,7 @@ function lockedResponse(res, seconds) {
 /* ---------- 成员专属的背景图与背景音乐：解析逻辑在 lib/media.js ---------- */
 
 app.get('/api/health', (req, res) => {
-  res.json({
-    ok: true,
-    env: process.env.NODE_ENV || 'development',
-    time: new Date().toISOString(),
-  });
+  res.json({ ok: true, time: new Date().toISOString() });
 });
 
 // 登录页前言与样式是公开配置，不含任何成员信息
