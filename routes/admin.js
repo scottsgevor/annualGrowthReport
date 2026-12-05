@@ -22,7 +22,8 @@ const UPLOAD_LIMIT = '12mb'; // 必须高于单类上限（音乐 10MB），留�
 const KIND_LIMITS = { image: 5 * 1024 * 1024, music: 10 * 1024 * 1024, font: 8 * 1024 * 1024, decor: 5 * 1024 * 1024 };
 const KIND_LABELS = { image: '图片', music: '音乐', font: '字体', decor: '图片' };
 const FONT_SLOTS = ['display', 'body'];
-const LIST_LIMIT_MAX = 200;
+const LIST_LIMIT_MAX = 2000;
+const LIST_IDS_MAX = 10000;
 const PREVIEW_ITEMS_MAX = 300;
 
 // 用户名不存在时也走一次 bcrypt，避免用响应耗时探测管理员是否存在
@@ -95,6 +96,8 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
   const countStudents = db.prepare('SELECT count(*) AS total FROM students');
   const searchStudents = db.prepare('SELECT * FROM students WHERE instr(student_id, ?) > 0 OR instr(name, ?) > 0 ORDER BY student_id LIMIT ? OFFSET ?');
   const countSearchStudents = db.prepare('SELECT count(*) AS total FROM students WHERE instr(student_id, ?) > 0 OR instr(name, ?) > 0');
+  const listStudentIds = db.prepare('SELECT student_id FROM students ORDER BY student_id');
+  const searchStudentIds = db.prepare('SELECT student_id FROM students WHERE instr(student_id, ?) > 0 OR instr(name, ?) > 0 ORDER BY student_id');
   const deleteStudent = db.prepare('DELETE FROM students WHERE student_id = ?');
   const deleteStudentSessions = db.prepare("DELETE FROM sessions WHERE json_extract(sess, '$.studentId') = ?");
 
@@ -437,7 +440,22 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       : countStudents.get().total;
 
     const pageKeys = records.pageKeyOrder(db);
-    res.json({ total, items: rows.map(row => toStudentDto(row, pageKeys)) });
+    res.json({ total, limit, truncated: total > rows.length, items: rows.map(row => toStudentDto(row, pageKeys)) });
+  });
+
+  // 「全选全部」用：只返回匹配学号，避免把几千条完整 DTO 一次性推给前端
+  router.get('/students/ids', requireAdmin, (req, res) => {
+    const keyword = String(req.query.q || '').trim();
+    const total = keyword
+      ? countSearchStudents.get(keyword, keyword).total
+      : countStudents.get().total;
+    if (total > LIST_IDS_MAX) {
+      return res.status(400).json({ error: `匹配 ${total} 人，超过一次全选上限 ${LIST_IDS_MAX} 人，请缩小搜索范围`, truncated: true });
+    }
+    const rows = keyword
+      ? searchStudentIds.all(keyword, keyword)
+      : listStudentIds.all();
+    res.json({ total, ids: rows.map(row => row.student_id) });
   });
 
   // 单条新增与编辑都走 records 的同一套规则（字段校验、upsert）

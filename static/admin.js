@@ -3,6 +3,8 @@ const API = '/api/admin';
 const state = {
   meta: null,
   students: [],
+  studentTotal: 0,
+  studentsTruncated: false,
   keyword: '',
   selected: new Set(),
   media: null,
@@ -425,9 +427,17 @@ async function loadStudents() {
   const query = state.keyword ? `?q=${encodeURIComponent(state.keyword)}` : '';
   const data = await request(`/students${query}`);
   state.students = data.items;
+  state.studentTotal = data.total;
+  state.studentsTruncated = Boolean(data.truncated);
   $('#studentCount').textContent = state.keyword
     ? `匹配 ${data.total} 人（显示 ${data.items.length} 人）`
     : `共 ${data.total} 人`;
+  const banner = $('#studentLimitBanner');
+  banner.hidden = !state.studentsTruncated;
+  if (state.studentsTruncated) {
+    $('#studentLimitText').textContent = `仅显示前 ${data.items.length} 人，共 ${data.total} 人`;
+    $('#selectAllMatchingBtn').textContent = `全选全部 ${data.total} 人`;
+  }
   renderStudents();
   renderPreviewStudentSelect();
   if (isLayoutMode()) loadLayoutPreview();
@@ -512,8 +522,14 @@ function updateSelectionUi() {
   const visibleIds = state.students.map(item => item.studentId);
   const allSelected = visibleIds.length > 0 && visibleIds.every(id => state.selected.has(id));
   const selectAll = $('#selectAll');
-  selectAll.checked = allSelected;
-  selectAll.indeterminate = !allSelected && visibleIds.some(id => state.selected.has(id));
+  if (count > visibleIds.length) {
+    // 选中的比当前列表还多（全选全部/筛选后保留的旧选择），不能再显示为「全选」
+    selectAll.checked = false;
+    selectAll.indeterminate = true;
+  } else {
+    selectAll.checked = allSelected;
+    selectAll.indeterminate = !allSelected && visibleIds.some(id => state.selected.has(id));
+  }
 }
 
 function clearSelection() {
@@ -527,6 +543,23 @@ $('#selectAll').addEventListener('change', (event) => {
     else state.selected.delete(item.studentId);
   }
   renderStudents();
+});
+
+// 列表只渲染前 2000 人时，用这个按钮把全部匹配项加入选择（批量操作覆盖全部人）
+$('#selectAllMatchingBtn').addEventListener('click', async () => {
+  const button = $('#selectAllMatchingBtn');
+  button.disabled = true;
+  try {
+    const query = state.keyword ? `?q=${encodeURIComponent(state.keyword)}` : '';
+    const data = await request(`/students/ids${query}`);
+    state.selected = new Set(data.ids);
+    renderStudents();
+    toast(`已选择全部 ${data.total} 人`);
+  } catch (error) {
+    showError(error);
+  } finally {
+    button.disabled = false;
+  }
 });
 
 $('#batchClearBtn').addEventListener('click', clearSelection);

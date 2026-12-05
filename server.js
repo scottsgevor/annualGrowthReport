@@ -179,6 +179,8 @@ app.use((err, req, res, next) => {
 
 archives.ensureDirs();
 archives.cleanupStale();
+// 归档恢复保留的 trash/DB 快照按 24 小时回收，需要周期性清理而不是只在启动时跑
+setInterval(() => archives.cleanupStale(), 6 * 60 * 60 * 1000).unref();
 
 const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`年度报告后端已启动，监听端口 ${PORT}`);

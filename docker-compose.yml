@@ -18,6 +18,8 @@ services:
       - ./import:/app/import
       # 年度归档包：放宿主机目录，独立于数据库卷，便于单独备份/轮转或换盘
       - ${ARCHIVE_HOST_DIR:-./archives}:/app/archives
+      # 数据库在线备份：必须落在宿主机目录，放在数据库卷里等于没备份
+      - ./backups:/app/backups
       # 静态资源目录：可写，因为管理面板要能上传图片与音乐；nginx 侧仍以只读挂载
       - ./static:/app/static
     networks:

@@ -8,6 +8,11 @@ fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 
 const db = new Database(dbPath);
 
+// WAL：读写不互相阻塞，管理端并发编辑不再轻易 SQLITE_BUSY；NORMAL 在 WAL 下掉电最多丢最后一个事务
+db.pragma('journal_mode = WAL');
+db.pragma('busy_timeout = 5000');
+db.pragma('synchronous = NORMAL');
+
 db.exec(`
   CREATE TABLE IF NOT EXISTS students (
     student_id TEXT PRIMARY KEY,
