@@ -99,7 +99,16 @@
         line('t-kicker', 40, '{{storyKicker}}', { size: 12, opacity: 0.55 }),
         line('t-title', 70, '{{storyTitle}}', { font: 'display', size: 28, weight: 700, lineHeight: 1.3, opacity: 1 }),
         line('t-body', 120, '{{storyBody}}', { size: 12, lineHeight: 1.7, opacity: 0.85 }),
-        { id: 't-timeline', type: 'timeline', x: 0, y: 180, w: 390, h: 600, opacity: 1, z: 1 },
+        {
+          id: 't-timeline', type: 'timeline', x: 0, y: 180, w: 390, h: 600, opacity: 1, z: 1,
+          timeline: {
+            curveColor: '', curveWidth: 1.6,
+            photoW: 54, photoH: 54, photoRadius: 12,
+            photoBorderWidth: 1, photoBorderColor: '', photoFit: 'cover',
+            dateSize: 10, dateColor: '', nameSize: 11.5, nameColor: '',
+            photoAnimate: false, photoZoom: true,
+          },
+        },
         line('t-footer', 800, '{{storyFooter}}', { size: 11, opacity: 0.5 }),
       ];
     }

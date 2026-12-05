@@ -161,8 +161,55 @@ $('#dialogInput').addEventListener('keydown', (event) => {
     settleDialog(true);
   }
 });
+
+let photoLightboxReturnFocus = null;
+
+function openPhotoLightbox(url, caption = '') {
+  if (!url) return;
+  const overlay = $('#photoLightbox');
+  const img = $('#photoLightboxImg');
+  const text = $('#photoLightboxCaption');
+  if (!overlay || !img || !text) return;
+  photoLightboxReturnFocus = document.activeElement;
+  img.classList.remove('is-broken');
+  img.alt = caption;
+  img.onerror = () => {
+    img.classList.add('is-broken');
+    text.textContent = '照片加载失败';
+  };
+  img.src = url;
+  text.textContent = caption;
+  overlay.hidden = false;
+  document.body.classList.add('photo-lightbox-open');
+}
+
+function closePhotoLightbox() {
+  const overlay = $('#photoLightbox');
+  if (!overlay || overlay.hidden) return;
+  const img = $('#photoLightboxImg');
+  overlay.hidden = true;
+  document.body.classList.remove('photo-lightbox-open');
+  if (img) {
+    img.removeAttribute('src');
+    img.classList.remove('is-broken');
+    img.onerror = null;
+  }
+  if (photoLightboxReturnFocus && typeof photoLightboxReturnFocus.focus === 'function') {
+    photoLightboxReturnFocus.focus();
+  }
+  photoLightboxReturnFocus = null;
+}
+
+$('#photoLightbox').addEventListener('click', closePhotoLightbox);
+
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !$('#dialogOverlay').hidden) settleDialog(false);
+  if (event.key !== 'Escape') return;
+  if (!$('#photoLightbox').hidden) {
+    event.preventDefault();
+    closePhotoLightbox();
+    return;
+  }
+  if (!$('#dialogOverlay').hidden) settleDialog(false);
 });
 
 /* ---------- 轻提示：成功/信息类反馈，右下角自动消失（错误与确认仍走对话框） ---------- */
@@ -2007,7 +2054,7 @@ function renderArchives() {
     const row = el('div', 'row');
     const main = el('div', 'row-main');
     main.append(el('strong', null, item.reportTerm || `${item.year} 年`));
-    main.append(el('span', 'muted', `${counts.students || 0} 人 · 照片 ${counts.imageFiles || 0} 张 + 附加 ${counts.extraFiles || 0} 张 · 音乐 ${counts.musicFiles || 0} 首 · ${formatBytes(item.size)}`));
+    main.append(el('span', 'muted', `${counts.students || 0} 人 · 照片 ${counts.imageFiles || 0} 张 + 附加 ${counts.extraFiles || 0} 张 · 音乐 ${counts.musicFiles || 0} 首 · 活动 ${counts.activities || 0} 场 / ${counts.activityFiles || 0} 张 · ${formatBytes(item.size)}`));
     main.append(el('span', 'muted', `生成于 ${item.createdAt ? new Date(item.createdAt).toLocaleString('zh-CN') : '—'}`));
     const actions = el('div', 'row-actions');
     const download = el('a', 'ghost', '下载');
@@ -2116,8 +2163,9 @@ function renderRestoreBox() {
   const current = preview.current || {};
   const photos = current.photos || {};
   const music = current.music || {};
+  const activityPhotos = current.activityPhotos || {};
   $('#restoreCard').hidden = false;
-  $('#restoreSummary').textContent = `归档 ${preview.source ? preview.source.reportTerm || `${preview.source.year} 年` : ''}：${incoming.students || 0} 人 · 照片 ${(incoming.imageFiles || 0) + (incoming.extraFiles || 0)} 个 · 音乐 ${incoming.musicFiles || 0} 个；当前 ${current.students || 0} 人 · 照片 ${photos.files || 0} 个 · 音乐 ${music.files || 0} 个。`;
+  $('#restoreSummary').textContent = `归档 ${preview.source ? preview.source.reportTerm || `${preview.source.year} 年` : ''}：${incoming.students || 0} 人 · 照片 ${(incoming.imageFiles || 0) + (incoming.extraFiles || 0)} 个 · 音乐 ${incoming.musicFiles || 0} 个 · 活动 ${incoming.activities || 0} 场（${incoming.activityFiles || 0} 张照片）；当前 ${current.students || 0} 人 · 照片 ${photos.files || 0} 个 · 音乐 ${music.files || 0} 个 · 活动 ${current.activities || 0} 场（${activityPhotos.files || 0} 张照片）。`;
   const warnings = preview.warnings || [];
   $('#restoreWarnings').textContent = warnings.join('；');
   $('#restoreWarnings').hidden = warnings.length === 0;
@@ -2126,6 +2174,12 @@ function renderRestoreBox() {
   $('#restoreRoster').checked = true;
   $('#restorePhotos').checked = true;
   $('#restoreMusic').checked = true;
+  const timelineSupported = Boolean(incoming.hasTimeline);
+  const timelineInput = $('#restoreTimeline');
+  if (timelineInput) {
+    timelineInput.disabled = !timelineSupported;
+    timelineInput.checked = timelineSupported;
+  }
   $('#restoreSetYear').checked = true;
   $('#restoreMessage').hidden = true;
   $('#restoreConfirmBtn').disabled = false;
@@ -2149,8 +2203,11 @@ async function confirmRestore() {
     roster: $('#restoreRoster').checked,
     photos: $('#restorePhotos').checked,
     music: $('#restoreMusic').checked,
+    timeline: Boolean($('#restoreTimeline') && $('#restoreTimeline').checked && !$('#restoreTimeline').disabled),
   };
-  if (!categories.roster && !categories.photos && !categories.music) return alertDialog('至少选择名单、照片、音乐中的一类');
+  if (!categories.roster && !categories.photos && !categories.music && !categories.timeline) {
+    return alertDialog('至少选择名单、照片、音乐、活动总览中的一类');
+  }
   const setReportTerm = $('#restoreSetYear').checked;
   const keep = restore.type === 'upload' && $('#restoreKeep').checked;
   const preview = restore.preview || {};
@@ -2162,6 +2219,9 @@ async function confirmRestore() {
     parts.push(`清空当前 ${((current.photos || {}).files) || 0} 个成员照片文件并写入 ${(incoming.imageFiles || 0) + (incoming.extraFiles || 0)} 个`);
   }
   if (categories.music) parts.push(`清空当前 ${((current.music || {}).files) || 0} 首成员音乐并写入 ${incoming.musicFiles || 0} 首`);
+  if (categories.timeline) {
+    parts.push(`清空当前 ${current.activities || 0} 场活动与 ${((current.activityPhotos || {}).files) || 0} 张活动照片，写入 ${incoming.activities || 0} 场与 ${incoming.activityFiles || 0} 张`);
+  }
   if (setReportTerm) parts.push(`把学期改为 ${preview.source ? preview.source.reportTerm : ''}`);
 
   const ok = await confirmDialog(`将执行：${parts.join('；')}。文件操作不可撤销，继续吗？`, {
@@ -2199,15 +2259,18 @@ async function confirmRestore() {
     const roster = result.categories.roster || {};
     const photos = result.categories.photos || {};
     const music = result.categories.music || {};
+    const timelineCategory = result.categories.timeline || {};
     const summary = [
       categories.roster ? `名单 ${roster.inserted || 0} 人` : '',
       categories.photos ? `照片 ${photos.files || 0} 个` : '',
       categories.music ? `音乐 ${music.files || 0} 首` : '',
+      categories.timeline ? `活动 ${timelineCategory.activities || 0} 场 / 照片 ${timelineCategory.files || 0} 张` : '',
     ].filter(Boolean).join(' · ');
     toast(`恢复完成：${summary}${roster.sessionsRemoved ? `；${roster.sessionsRemoved} 个成员会话已注销` : ''}`);
     await loadStudents();
     await loadMedia();
     await loadExtras();
+    await loadTimelineActivities();
     await loadArchives();
     if (result.setReportTerm) {
       state.meta = await request('/meta');
@@ -2969,6 +3032,137 @@ $('#themeAssignForm').addEventListener('submit', async (event) => {
 
 const LAYOUT_W = 390;
 const LAYOUT_H = 844;
+const TIMELINE_STYLE_DEFAULT = Object.freeze({
+  curveColor: '',
+  curveWidth: 1.6,
+  photoW: 54,
+  photoH: 54,
+  photoRadius: 12,
+  photoBorderWidth: 1,
+  photoBorderColor: '',
+  photoFit: 'cover',
+  dateSize: 10,
+  dateColor: '',
+  nameSize: 11.5,
+  nameColor: '',
+  photoAnimate: false,
+  photoZoom: true,
+});
+const ADMIN_TIMELINE_HEIGHT = 600;
+
+function adminTimelineStyleFor(element) {
+  return { ...TIMELINE_STYLE_DEFAULT, ...((element && element.timeline) || {}) };
+}
+
+function applyAdminTimelineStyle(node, style) {
+  const setOrRemove = (name, value) => {
+    if (value === undefined || value === null || value === '') node.style.removeProperty(name);
+    else node.style.setProperty(name, String(value));
+  };
+  setOrRemove('--tl-curve-color', style.curveColor);
+  node.style.setProperty('--tl-curve-width', String(style.curveWidth));
+  node.style.setProperty('--tl-photo-w', `${style.photoW}px`);
+  node.style.setProperty('--tl-photo-h', `${style.photoH}px`);
+  node.style.setProperty('--tl-photo-radius', `${style.photoRadius}px`);
+  node.style.setProperty('--tl-photo-border-w', `${style.photoBorderWidth}px`);
+  setOrRemove('--tl-photo-border-c', style.photoBorderColor);
+  node.style.setProperty('--tl-photo-fit', style.photoFit);
+  node.style.setProperty('--tl-date-size', `${style.dateSize}px`);
+  setOrRemove('--tl-date-c', style.dateColor);
+  node.style.setProperty('--tl-name-size', `${style.nameSize}px`);
+  setOrRemove('--tl-name-c', style.nameColor);
+}
+
+function adminTimelinePath(points) {
+  if (!Array.isArray(points) || points.length < 2) return '';
+  let path = `M ${points[0].x} ${points[0].y}`;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const p0 = points[i - 1] || points[i];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[i + 2] || p2;
+    const c1x = p1.x + (p2.x - p0.x) / 6;
+    const c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6;
+    const c2y = p2.y - (p3.y - p1.y) / 6;
+    path += ` C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p2.x} ${p2.y}`;
+  }
+  return path;
+}
+
+function adminTimelineSource() {
+  const preview = state.layoutPreviewData && state.layoutPreviewData.timelineActivities;
+  if (Array.isArray(preview)) return preview;
+  return Array.isArray(timelineActivities) ? timelineActivities : [];
+}
+
+function adminTimelineItems(part) {
+  return adminTimelineSource()
+    .filter(item => (item.part === 2 ? 2 : 1) === part)
+    .sort((a, b) => (a.position || 0) - (b.position || 0));
+}
+
+function adminTimelineHasSource() {
+  const preview = state.layoutPreviewData && state.layoutPreviewData.timelineActivities;
+  return Array.isArray(preview) || Boolean(timelineActivitiesReady);
+}
+
+function fillAdminTimelineBody(body, items, height, style) {
+  const tl = { ...TIMELINE_STYLE_DEFAULT, ...(style || {}) };
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'timeline-svg');
+  svg.setAttribute('viewBox', `0 0 390 ${height}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('class', 'timeline-curve');
+  body.append(svg);
+  svg.append(path);
+
+  const count = items.length;
+  const top = 18;
+  const bottom = height - 18;
+  const points = items.map((item, index) => ({
+    x: index % 2 === 0 ? 105 : 285,
+    y: count > 1 ? top + ((bottom - top) * index) / (count - 1) : height / 2,
+  }));
+  path.setAttribute('d', adminTimelinePath([{ x: 195, y: 0 }, ...points, { x: 195, y: height }]));
+
+  items.forEach((item, index) => {
+    const point = points[index];
+    const node = document.createElement('div');
+    node.className = `timeline-node ${index % 2 === 0 ? 'left' : 'right'}`;
+    node.style.top = `${point.y - (Number(tl.photoH) || 54) / 2}px`;
+
+    const photo = document.createElement('div');
+    photo.className = 'timeline-photo';
+    if (item.photoUrl) {
+      const img = document.createElement('img');
+      img.src = item.photoUrl;
+      img.alt = item.title || '';
+      img.loading = 'lazy';
+      img.draggable = false;
+      photo.append(img);
+    } else {
+      photo.classList.add('is-placeholder');
+      const dot = document.createElement('span');
+      dot.textContent = '◇';
+      photo.append(dot);
+    }
+
+    const copy = document.createElement('div');
+    copy.className = 'timeline-copy';
+    const date = document.createElement('p');
+    date.className = 'timeline-date';
+    date.textContent = item.dateLabel || '';
+    const name = document.createElement('p');
+    name.className = 'timeline-name';
+    name.textContent = item.title || '';
+    copy.append(date, name);
+    node.append(photo, copy);
+    body.append(node);
+  });
+}
+
 const LAYOUT_PLACEHOLDERS = [
   'name', 'department', 'joinDays', 'volunteerHours', 'activityCount', 'partner', 'message',
   'reportYear', 'reportTerm', 'activities', 'activity1Name', 'activity1Date', 'activity1Work',
@@ -3348,16 +3542,34 @@ function layoutEditorNode(element, sample) {
 
   if (element.type === 'timeline') {
     node.style.height = `${element.h}px`;
-    const preview = document.createElement('div');
-    preview.className = 'layout-timeline-preview';
+    const style = adminTimelineStyleFor(element);
+    applyAdminTimelineStyle(node, style);
     const page = currentLayoutPage();
     const part = page && page.config && page.config.part === 2 ? 2 : 1;
-    const data = state.layoutPreviewData;
-    const count = data && Array.isArray(data.timelineActivities)
-      ? data.timelineActivities.filter(item => (item.part === 2 ? 2 : 1) === part).length
-      : 0;
-    preview.textContent = `活动时间轴 · 第 ${part} 页 · ${count} 场`;
-    node.append(preview);
+    const items = adminTimelineItems(part);
+    const stage = document.createElement('div');
+    stage.className = 'layout-timeline-stage';
+    stage.style.width = '390px';
+    stage.style.height = `${ADMIN_TIMELINE_HEIGHT}px`;
+    const scale = Math.min(element.w / 390, element.h / ADMIN_TIMELINE_HEIGHT);
+    stage.style.transform = `translateX(-50%) scale(${scale})`;
+    const body = document.createElement('div');
+    body.className = 'timeline-body';
+    body.style.top = '0';
+    body.style.left = '0';
+    body.style.width = '390px';
+    body.style.height = `${ADMIN_TIMELINE_HEIGHT}px`;
+    fillAdminTimelineBody(body, items, ADMIN_TIMELINE_HEIGHT, style);
+    stage.append(body);
+    if (items.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'timeline-empty';
+      if (adminTimelineHasSource()) empty.textContent = `第 ${part} 页暂无活动`;
+      else if (timelinePreviewFailed) empty.textContent = '活动预览加载失败';
+      else empty.textContent = '正在加载活动预览…';
+      stage.append(empty);
+    }
+    node.append(stage);
   } else if (element.type === 'image' || element.type === 'extra') {
     node.style.height = `${element.h}px`;
     let src = element.src;
@@ -3530,6 +3742,11 @@ function renderLayoutCanvas() {
   const sample = layoutSample();
   for (const element of layoutPageElements(key)) canvas.append(layoutEditorNode(element, sample));
   applyEditorScale();
+  const page = currentLayoutPage();
+  if (page && page.type === 'timeline'
+    && !adminTimelineHasSource() && !timelinePreviewLoading && !timelinePreviewFailed) {
+    ensureTimelinePreviewActivities();
+  }
 }
 
 function renderLayoutElementList() {
@@ -3604,6 +3821,8 @@ function renderLayoutProperties() {
   }
   const imageProps = $('#layoutImageProps');
   if (imageProps) imageProps.hidden = isText || isTimeline;
+  const timelineProps = $('#layoutTimelineProps');
+  if (timelineProps) timelineProps.hidden = !isTimeline;
   const slotRow = $('#layoutSlotRow');
   if (slotRow) slotRow.hidden = !isExtra;
 
@@ -3639,6 +3858,29 @@ function renderLayoutProperties() {
     $('#layoutColor').value = element.color;
     $('#layoutColorHex').value = element.color.toUpperCase();
     $('#layoutAlign').value = element.align;
+  } else if (isTimeline) {
+    const tl = { ...TIMELINE_STYLE_DEFAULT, ...(element.timeline || {}) };
+    const fillColor = (id, value) => {
+      const picker = $(`#${id}`);
+      const hex = $(`#${id}Hex`);
+      if (!picker || !hex) return;
+      picker.value = value || '#f4f7ff';
+      hex.value = value ? value.toUpperCase() : '';
+    };
+    fillColor('layoutTlCurveColor', tl.curveColor);
+    fillColor('layoutTlBorderColor', tl.photoBorderColor);
+    fillColor('layoutTlDateColor', tl.dateColor);
+    fillColor('layoutTlNameColor', tl.nameColor);
+    $('#layoutTlCurveWidth').value = String(tl.curveWidth);
+    $('#layoutTlPhotoW').value = String(tl.photoW);
+    $('#layoutTlPhotoH').value = String(tl.photoH);
+    $('#layoutTlPhotoRadius').value = String(tl.photoRadius);
+    $('#layoutTlBorderWidth').value = String(tl.photoBorderWidth);
+    $('#layoutTlPhotoFit').value = tl.photoFit;
+    $('#layoutTlDateSize').value = String(tl.dateSize);
+    $('#layoutTlNameSize').value = String(tl.nameSize);
+    $('#layoutTlPhotoAnimate').checked = Boolean(tl.photoAnimate);
+    $('#layoutTlPhotoZoom').checked = Boolean(tl.photoZoom);
   } else {
     $('#layoutImageInfo').textContent = isExtra
       ? `图片槽位 ${element.slot || 1}（按归属页面从该成员上传的附加图片里取第 ${element.slot || 1} 张）`
@@ -3669,6 +3911,13 @@ function updateSelectedLayoutElement(patch) {
   Object.assign(element, changed);
   renderLayoutCanvas();
   renderLayoutElementList();
+}
+
+function updateTimelineStyle(patch) {
+  const element = selectedLayoutElement();
+  if (!element || element.type !== 'timeline') return;
+  const next = { ...TIMELINE_STYLE_DEFAULT, ...(element.timeline || {}), ...patch };
+  updateSelectedLayoutElement({ timeline: next });
 }
 
 function renderLayoutEditor() {
@@ -3896,6 +4145,54 @@ $('#layoutOpacity').addEventListener('input', (event) => updateSelectedLayoutEle
 $('#layoutZ').addEventListener('input', (event) => updateSelectedLayoutElement({ z: Math.round(clampLayout(Number(event.target.value) || 0, 0, 20)) }));
 $('#layoutFit').addEventListener('change', (event) => updateSelectedLayoutElement({ fit: event.target.value }));
 $('#layoutRadius').addEventListener('input', (event) => updateSelectedLayoutElement({ radius: Math.round(clampLayout(Number(event.target.value) || 0, 0, 100)) }));
+
+function bindTimelineColor(id, key) {
+  const picker = $(`#${id}`);
+  const hex = $(`#${id}Hex`);
+  if (!picker || !hex) return;
+  picker.addEventListener('input', (event) => {
+    hex.value = event.target.value.toUpperCase();
+    updateTimelineStyle({ [key]: event.target.value });
+  });
+  hex.addEventListener('input', (event) => {
+    const value = event.target.value.trim();
+    if (!value) {
+      picker.value = '#f4f7ff';
+      updateTimelineStyle({ [key]: '' });
+      return;
+    }
+    if (!/^#[0-9a-fA-F]{6}$/.test(value)) return;
+    picker.value = value;
+    updateTimelineStyle({ [key]: value.toLowerCase() });
+  });
+}
+
+function bindTimelineNumber(id, key, min, max, integer) {
+  const input = $(`#${id}`);
+  if (!input) return;
+  input.addEventListener('input', (event) => {
+    const raw = Number(event.target.value);
+    if (!Number.isFinite(raw)) return;
+    const clamped = Math.min(Math.max(raw, min), max);
+    const value = integer ? Math.round(clamped) : Math.round(clamped * 10) / 10;
+    updateTimelineStyle({ [key]: value });
+  });
+}
+
+bindTimelineColor('layoutTlCurveColor', 'curveColor');
+bindTimelineColor('layoutTlBorderColor', 'photoBorderColor');
+bindTimelineColor('layoutTlDateColor', 'dateColor');
+bindTimelineColor('layoutTlNameColor', 'nameColor');
+bindTimelineNumber('layoutTlCurveWidth', 'curveWidth', 0.5, 6, false);
+bindTimelineNumber('layoutTlPhotoW', 'photoW', 24, 120, true);
+bindTimelineNumber('layoutTlPhotoH', 'photoH', 24, 120, true);
+bindTimelineNumber('layoutTlPhotoRadius', 'photoRadius', 0, 50, true);
+bindTimelineNumber('layoutTlBorderWidth', 'photoBorderWidth', 0, 6, false);
+bindTimelineNumber('layoutTlDateSize', 'dateSize', 8, 20, false);
+bindTimelineNumber('layoutTlNameSize', 'nameSize', 8, 20, false);
+$('#layoutTlPhotoFit').addEventListener('change', (event) => updateTimelineStyle({ photoFit: event.target.value }));
+$('#layoutTlPhotoAnimate').addEventListener('change', (event) => updateTimelineStyle({ photoAnimate: event.target.checked }));
+$('#layoutTlPhotoZoom').addEventListener('change', (event) => updateTimelineStyle({ photoZoom: event.target.checked }));
 
 function commitLayoutBox(key, raw) {
   const element = selectedLayoutElement();
@@ -4333,11 +4630,30 @@ $('#pageForm').addEventListener('submit', async (event) => {
 /* ---------- 全体活动一览 ---------- */
 
 let timelineActivities = [];
+let timelineActivitiesReady = false;
+let timelinePreviewLoading = false;
+let timelinePreviewFailed = false;
 
 async function loadTimelineActivities() {
   const data = await request('/timeline/activities');
   timelineActivities = data.items || [];
+  timelineActivitiesReady = true;
+  timelinePreviewFailed = false;
   renderTimelineActivities(data.maxPerPage || 10);
+}
+
+async function ensureTimelinePreviewActivities() {
+  if (adminTimelineHasSource() || timelinePreviewLoading || timelinePreviewFailed) return;
+  timelinePreviewLoading = true;
+  try {
+    await loadTimelineActivities();
+  } catch (error) {
+    timelinePreviewFailed = true;
+    if (error.status === 401) showLogin('登录已过期，请重新登录');
+  } finally {
+    timelinePreviewLoading = false;
+    if (isLayoutMode()) renderLayoutCanvas();
+  }
 }
 
 function timelineField(labelText, node) {
@@ -4359,10 +4675,31 @@ function renderTimelineActivities(maxPerPage) {
   }
   for (const item of timelineActivities) {
     const row = el('div', 'row');
-    const main = el('div', 'row-main');
-    const thumb = el('div', 'thumb');
-    if (item.photoUrl) thumb.style.backgroundImage = `url("${item.photoUrl}")`;
-    else thumb.textContent = '无图';
+    const main = el('div', 'row-main timeline-row-main');
+    const thumb = document.createElement('button');
+    thumb.type = 'button';
+    thumb.className = 'timeline-thumb';
+    if (item.photoUrl) {
+      const img = document.createElement('img');
+      img.src = item.photoUrl;
+      img.alt = item.title || '活动照片';
+      img.loading = 'lazy';
+      img.draggable = false;
+      img.addEventListener('error', () => {
+        img.remove();
+        thumb.classList.add('is-empty');
+        thumb.textContent = '照片加载失败';
+        thumb.disabled = true;
+      });
+      thumb.append(img);
+      thumb.title = '查看照片';
+      thumb.setAttribute('aria-label', `预览${item.title || '活动'}照片`);
+      thumb.addEventListener('click', () => openPhotoLightbox(item.photoUrl, `${item.id} · ${item.title}`));
+    } else {
+      thumb.classList.add('is-empty');
+      thumb.textContent = '无图';
+      thumb.disabled = true;
+    }
 
     const grid = el('div', 'grid');
     const dateInput = document.createElement('input');
@@ -4380,6 +4717,7 @@ function renderTimelineActivities(maxPerPage) {
     grid.append(timelineField('日期', dateInput), timelineField('活动名称', titleInput), timelineField('分页', partSelect));
 
     const actions = el('div', 'row-actions');
+    actions.append(el('span', 'muted', `${item.id} · 第 ${item.position || '-'} 位`));
     actions.append(button('保存', 'ghost', async () => {
       try {
         await request(`/timeline/activities/${encodeURIComponent(item.id)}`, {
@@ -4446,25 +4784,206 @@ async function moveTimeline(id, direction) {
   }
 }
 
-async function uploadTimelinePhoto(id, file) {
-  const extensions = (state.meta && state.meta.extensions && state.meta.extensions.image) || ['.jpg', '.jpeg', '.png', '.webp'];
-  const ext = (file.name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
-  if (!extensions.includes(ext)) return alertDialog(`只支持 ${extensions.join(' / ')} 格式`);
+const TIMELINE_PHOTO_EXT = ['.jpg', '.jpeg', '.png', '.webp'];
+
+function timelinePhotoExt(file) {
+  return (String(file && file.name).match(/\.[^.]+$/) || [''])[0].toLowerCase();
+}
+
+function timelinePhotoProblem(file) {
+  if (!TIMELINE_PHOTO_EXT.includes(timelinePhotoExt(file))) {
+    return '只支持 jpg / jpeg / png / webp（HEIC 请先转 JPG）';
+  }
   const limit = (state.meta && state.meta.limits && state.meta.limits.image) || 5 * 1024 * 1024;
-  if (file.size > limit) return alertDialog(`图片不能超过 ${Math.round(limit / 1024 / 1024)}MB`);
+  if (file.size > limit) return `图片不能超过 ${Math.round(limit / 1024 / 1024)}MB`;
+  return '';
+}
+
+async function postTimelinePhoto(id, file) {
+  const ext = timelinePhotoExt(file);
+  await request(`/timeline/activities/${encodeURIComponent(id)}/photo?ext=${encodeURIComponent(ext)}`, {
+    method: 'POST',
+    raw: true,
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: file,
+  });
+}
+
+async function uploadTimelinePhoto(id, file) {
+  const problem = timelinePhotoProblem(file);
+  if (problem) return alertDialog(problem);
   try {
-    await request(`/timeline/activities/${encodeURIComponent(id)}/photo?ext=${encodeURIComponent(ext)}`, {
-      method: 'POST',
-      raw: true,
-      headers: { 'Content-Type': 'application/octet-stream' },
-      body: file,
-    });
+    await postTimelinePhoto(id, file);
     toast('照片已上传');
     await loadTimelineActivities();
   } catch (error) {
     showError(error);
   }
 }
+
+let timelineBatchFiles = [];
+let timelineBatchPlan = [];
+let timelineBatchBusy = false;
+
+function parseTimelineBatch(files) {
+  const byId = new Map(timelineActivities.map(item => [item.id, item]));
+  const byPosition = new Map(timelineActivities.map(item => [Number(item.position), item]));
+  const overwrite = Boolean($('#timelineBatchOverwrite') && $('#timelineBatchOverwrite').checked);
+  const plan = [];
+  for (const file of files) {
+    const entry = { file, ext: timelinePhotoExt(file), activity: null, status: 'ready', message: '' };
+    plan.push(entry);
+    const problem = timelinePhotoProblem(file);
+    if (problem) {
+      entry.status = 'error';
+      entry.message = problem;
+      continue;
+    }
+    const stem = String(file.name).replace(/\.[^.]+$/, '');
+    const match = /^(act-)?0*(\d+)$/i.exec(stem);
+    if (!match) {
+      entry.status = 'error';
+      entry.message = '文件名无法识别';
+      continue;
+    }
+    const num = Number(match[2]);
+    if (match[1]) {
+      const id = `act-${String(num).padStart(2, '0')}`;
+      entry.activity = byId.get(id) || null;
+      if (!entry.activity) {
+        entry.status = 'error';
+        entry.message = `未找到活动 ${id}（act- 前缀只按 id 匹配）`;
+        continue;
+      }
+    } else {
+      entry.activity = byPosition.get(num) || null;
+      if (!entry.activity) {
+        entry.status = 'error';
+        entry.message = `第 ${num} 位没有活动`;
+        continue;
+      }
+    }
+    if (entry.activity.photoUrl && !overwrite) {
+      entry.status = 'skip';
+      entry.message = '已有照片（勾选覆盖后上传）';
+    }
+  }
+  const groups = new Map();
+  for (const entry of plan) {
+    if (entry.status !== 'ready') continue;
+    if (!groups.has(entry.activity.id)) groups.set(entry.activity.id, []);
+    groups.get(entry.activity.id).push(entry);
+  }
+  for (const group of groups.values()) {
+    group.sort((a, b) => TIMELINE_PHOTO_EXT.indexOf(a.ext) - TIMELINE_PHOTO_EXT.indexOf(b.ext)
+      || a.file.name.localeCompare(b.file.name));
+    const chosen = group[0];
+    for (const extra of group.slice(1)) {
+      extra.status = 'skip';
+      extra.message = `同一活动已有 ${chosen.file.name}，跳过`;
+    }
+  }
+  return plan;
+}
+
+function renderTimelineBatch() {
+  const box = $('#timelineBatchPlan');
+  const progress = $('#timelineBatchProgress');
+  const actions = $('#timelineBatchActions');
+  if (!box || !progress || !actions) return;
+  box.textContent = '';
+  const hasFiles = timelineBatchFiles.length > 0;
+  box.hidden = !hasFiles;
+  actions.hidden = !hasFiles;
+  progress.hidden = !hasFiles;
+  if (!hasFiles) {
+    progress.textContent = '';
+    return;
+  }
+  const counts = { ready: 0, skip: 0, error: 0, done: 0, failed: 0 };
+  for (const entry of timelineBatchPlan) counts[entry.status] = (counts[entry.status] || 0) + 1;
+  if (!timelineBatchBusy) {
+    progress.textContent = `计划：${counts.ready} 张待上传，${counts.skip} 张跳过，${counts.error} 个问题`
+      + `${counts.done ? `，已完成 ${counts.done} 张` : ''}${counts.failed ? `，失败 ${counts.failed} 张` : ''}`;
+  }
+  for (const entry of timelineBatchPlan) {
+    const row = el('div', 'row');
+    const main = el('div', 'row-main');
+    main.append(el('strong', null, entry.file.name));
+    const target = entry.activity
+      ? `${entry.activity.id} · 第 ${entry.activity.position || '-'} 位 · ${entry.activity.title}`
+      : '未匹配';
+    const statusText = entry.status === 'ready' ? '待上传'
+      : entry.status === 'skip' ? '跳过'
+        : entry.status === 'done' ? '已上传'
+          : entry.status === 'failed' ? '失败' : '问题';
+    main.append(el('span', 'muted', `${target} · ${statusText}${entry.message ? ` · ${entry.message}` : ''}`));
+    row.append(main);
+    box.append(row);
+  }
+  const confirm = $('#timelineBatchConfirm');
+  if (confirm) {
+    confirm.disabled = timelineBatchBusy || counts.ready === 0;
+    confirm.textContent = timelineBatchBusy ? '上传中…' : '开始上传';
+  }
+}
+
+function clearTimelineBatch() {
+  timelineBatchFiles = [];
+  timelineBatchPlan = [];
+  const input = $('#timelineBatchInput');
+  if (input) input.value = '';
+  renderTimelineBatch();
+}
+
+$('#timelineBatchInput').addEventListener('change', (event) => {
+  timelineBatchFiles = [...(event.target.files || [])];
+  timelineBatchPlan = parseTimelineBatch(timelineBatchFiles);
+  renderTimelineBatch();
+});
+
+$('#timelineBatchOverwrite').addEventListener('change', () => {
+  if (timelineBatchFiles.length === 0) return;
+  timelineBatchPlan = parseTimelineBatch(timelineBatchFiles);
+  renderTimelineBatch();
+});
+
+$('#timelineBatchCancel').addEventListener('click', () => {
+  if (timelineBatchBusy) return;
+  clearTimelineBatch();
+});
+
+$('#timelineBatchConfirm').addEventListener('click', async () => {
+  if (timelineBatchBusy) return;
+  const pending = timelineBatchPlan.filter(entry => entry.status === 'ready');
+  if (pending.length === 0) return;
+  timelineBatchBusy = true;
+  const progress = $('#timelineBatchProgress');
+  if (progress) progress.hidden = false;
+  let done = 0;
+  let failed = 0;
+  for (let index = 0; index < pending.length; index += 1) {
+    const entry = pending[index];
+    if (progress) progress.textContent = `正在上传 ${index + 1}/${pending.length}：${entry.file.name}`;
+    try {
+      await postTimelinePhoto(entry.activity.id, entry.file);
+      entry.status = 'done';
+      done += 1;
+    } catch (error) {
+      entry.status = 'failed';
+      entry.message = (error && error.message) || '上传失败';
+      failed += 1;
+    }
+  }
+  timelineBatchBusy = false;
+  timelineBatchPlan = timelineBatchPlan.filter(entry => entry.status !== 'done');
+  timelineBatchFiles = timelineBatchPlan.map(entry => entry.file);
+  renderTimelineBatch();
+  await loadTimelineActivities();
+  if (progress) progress.textContent = `完成：上传 ${done} 张${failed ? `，失败 ${failed} 张（可重新选择失败文件重试）` : ''}`;
+  if (failed === 0) toast(`活动照片已上传 ${done} 张`);
+  else showError({ message: `有 ${failed} 张照片上传失败，详见列表` });
+});
 
 $('#timelineAdd').addEventListener('click', async () => {
   try {

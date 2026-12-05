@@ -1274,6 +1274,7 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       roster: Boolean(body.roster),
       photos: Boolean(body.photos),
       music: Boolean(body.music),
+      timeline: Boolean(body.timeline),
     };
     const setReportTerm = Boolean(body.setReportTerm);
     const keep = Boolean(body.keep);
@@ -1282,8 +1283,8 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     let uploaded = null;
 
     try {
-      if (!categories.roster && !categories.photos && !categories.music) {
-        return res.status(400).json({ error: '至少选择名单、照片、音乐中的一类' });
+      if (!categories.roster && !categories.photos && !categories.music && !categories.timeline) {
+        return res.status(400).json({ error: '至少选择名单、照片、音乐、活动总览中的一类' });
       }
       if (token) {
         uploaded = archives.peekUpload(token, {

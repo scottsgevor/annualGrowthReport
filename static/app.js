@@ -140,6 +140,9 @@ function countUp(node, target) {
 
 function playPage(slide) {
   if (!slide) return;
+  document.querySelectorAll('#reportSwiper .swiper-slide').forEach((other) => {
+    if (other !== slide) resetPhotoLayers(other, true);
+  });
   playAnimations(slide);
   playEntryRing(slide);
   playPhotoShowcase(slide);
@@ -163,110 +166,162 @@ function playEntryRing(slide) {
   ring.classList.add('is-bursting');
 }
 
-function photoGeometry(img, slide, fraction = 0.86) {
+function photoGeometry(target, slide, fraction = 0.86) {
   const slideRect = slide.getBoundingClientRect();
-  const rect = img.getBoundingClientRect();
+  const rect = target.getBoundingClientRect();
   if (rect.width < 1 || rect.height < 1) return null;
 
-  // 排版画布整体有缩放，transform 的位移/比例要换算回画布内部坐标
-  const localWidth = img.offsetWidth || rect.width;
-  const parentScale = localWidth > 0 ? rect.width / localWidth : 1;
+  // 排版画布/时间轴舞台可能非等比缩放，位移要按各自轴换算回元素内部坐标
+  const localWidth = target.offsetWidth || rect.width;
+  const localHeight = target.offsetHeight || rect.height;
+  const scaleX = localWidth > 0 ? rect.width / localWidth : 1;
+  const scaleY = localHeight > 0 ? rect.height / localHeight : 1;
   return {
-    dx: (slideRect.left + slideRect.width / 2 - (rect.left + rect.width / 2)) / parentScale,
-    dy: (slideRect.top + slideRect.height / 2 - (rect.top + rect.height / 2)) / parentScale,
+    dx: (slideRect.left + slideRect.width / 2 - (rect.left + rect.width / 2)) / scaleX,
+    dy: (slideRect.top + slideRect.height / 2 - (rect.top + rect.height / 2)) / scaleY,
     scale: Math.max(1, slideRect.width * fraction / rect.width),
   };
 }
 
-function bindPhotoZoom(img, slide) {
-  if (img.dataset.photoClickBound === '1') return;
-  img.dataset.photoClickBound = '1';
-  img.addEventListener('click', (event) => {
+const PHOTO_LAYERS = '.layout-canvas, .page-extra-gallery, .layout-timeline, .timeline-stage';
+const PHOTO_ZOOM_SELECTOR = '.layout-canvas .layout-image, .page-extra-gallery img, .timeline-photo.is-zoomable';
+const PHOTO_SHOWCASE_SELECTOR = '.layout-canvas .layout-image, .page-extra-gallery img, .timeline-photo.is-showcase';
+
+function photoLayerOf(node) {
+  return node.closest(PHOTO_LAYERS);
+}
+
+function releasePhotoLayer(layer) {
+  if (!layer) return;
+  if (layer.querySelector('.is-photo-active')) return;
+  const slide = layer.closest('.swiper-slide');
+  if (slide && slide._photoZoom && photoLayerOf(slide._photoZoom) === layer) return;
+  layer.classList.remove('is-photo-layer-active');
+}
+
+function bindPhotoZoom(target, slide) {
+  if (target.dataset.photoClickBound === '1') return;
+  target.dataset.photoClickBound = '1';
+  target.addEventListener('click', (event) => {
     event.stopPropagation();
-    togglePhotoZoom(img, slide);
+    togglePhotoZoom(target, slide);
   });
 }
 
-function closePhotoZoom(img, slide, immediate = false) {
-  if (!img) return;
-  const startTransform = img.dataset.zoomTransform || 'translate(0, 0) scale(1)';
-  if (typeof img.getAnimations === 'function') img.getAnimations().forEach(animation => animation.cancel());
-  img.classList.remove('is-photo-zoomed');
-  img.dataset.photoZoomed = '';
-  if (slide._photoZoom === img) slide._photoZoom = null;
-  const layer = img.closest('.layout-canvas, .page-extra-gallery');
-  if (layer) layer.classList.remove('is-photo-layer-active');
+function closePhotoZoom(target, slide, immediate = false) {
+  if (!target) return;
+  const startTransform = target.dataset.zoomTransform || 'translate(0, 0) scale(1)';
+  const timelineNode = target.closest('.timeline-node');
+  const layer = photoLayerOf(target);
+  if (typeof target.getAnimations === 'function') target.getAnimations().forEach(animation => animation.cancel());
+  target.classList.remove('is-photo-zoomed');
+  target.dataset.photoZoomed = '';
+  if (slide._photoZoom === target) slide._photoZoom = null;
 
-  if (immediate) {
-    img.classList.remove('is-photo-active');
-    img.style.willChange = '';
+  const cleanup = () => {
+    target.classList.remove('is-photo-active');
+    target.style.willChange = '';
+    if (timelineNode) timelineNode.classList.remove('is-photo-active');
+    releasePhotoLayer(layer);
+  };
+
+  if (immediate || typeof target.animate !== 'function') {
+    cleanup();
     return;
   }
-  const animation = img.animate([
+  // 回缩期间保留 is-photo-active / is-photo-layer-active，否则 z-index 会提前掉回层底
+  const animation = target.animate([
     { transform: startTransform },
     { transform: 'translate(0, 0) scale(1)' },
   ], { duration: 420, easing: 'ease-in-out', fill: 'both' });
-  animation.onfinish = () => {
-    img.classList.remove('is-photo-active');
-    img.style.willChange = '';
-  };
+  animation.onfinish = cleanup;
 }
 
-function togglePhotoZoom(img, slide) {
-  if (img.dataset.photoReady !== '1' || typeof img.animate !== 'function') return;
-  if (slide._photoZoom === img) {
-    closePhotoZoom(img, slide);
+function togglePhotoZoom(target, slide) {
+  if (target.dataset.photoReady !== '1' || typeof target.animate !== 'function') return;
+  if (slide._photoZoom === target) {
+    closePhotoZoom(target, slide);
     return;
   }
   if (slide._photoZoom) closePhotoZoom(slide._photoZoom, slide, true);
+  // 清掉上一次回缩/展示动画的残留提升类，避免旧动画回调误删新图层
+  resetPhotoLayers(slide, true);
 
-  if (typeof img.getAnimations === 'function') img.getAnimations().forEach(animation => animation.cancel());
-  const geometry = photoGeometry(img, slide);
+  if (typeof target.getAnimations === 'function') target.getAnimations().forEach(animation => animation.cancel());
+  const geometry = photoGeometry(target, slide);
   if (!geometry) return;
 
-  img.style.willChange = 'transform';
-  img.classList.add('is-photo-active', 'is-photo-zoomed');
-  img.dataset.photoZoomed = '1';
-  img.dataset.zoomTransform = `translate(${geometry.dx}px, ${geometry.dy}px) scale(${geometry.scale})`;
-  slide._photoZoom = img;
-  const layer = img.closest('.layout-canvas, .page-extra-gallery');
+  target.style.willChange = 'transform';
+  target.classList.add('is-photo-active', 'is-photo-zoomed');
+  target.dataset.photoZoomed = '1';
+  target.dataset.zoomTransform = `translate(${geometry.dx}px, ${geometry.dy}px) scale(${geometry.scale})`;
+  slide._photoZoom = target;
+  const timelineNode = target.closest('.timeline-node');
+  if (timelineNode) timelineNode.classList.add('is-photo-active');
+  const layer = photoLayerOf(target);
   if (layer) layer.classList.add('is-photo-layer-active');
 
-  img.animate([
+  target.animate([
     { transform: 'translate(0, 0) scale(1)' },
-    { transform: img.dataset.zoomTransform },
+    { transform: target.dataset.zoomTransform },
   ], { duration: 420, easing: 'ease-in-out', fill: 'both' });
+}
+
+function resetPhotoLayers(slide, cancelAnimations = false) {
+  if (!slide) return;
+  if (slide._photoZoom) closePhotoZoom(slide._photoZoom, slide, true);
+  slide._photoZoom = null;
+  slide.querySelectorAll(PHOTO_ZOOM_SELECTOR).forEach((node) => {
+    if (cancelAnimations && typeof node.getAnimations === 'function') {
+      node.getAnimations().forEach(animation => animation.cancel());
+    }
+    node.classList.remove('is-photo-active', 'is-photo-zoomed');
+    node.dataset.photoZoomed = '';
+    node.style.willChange = '';
+  });
+  slide.querySelectorAll('.timeline-node.is-photo-active').forEach(node => node.classList.remove('is-photo-active'));
+  slide.querySelectorAll(PHOTO_LAYERS).forEach(node => node.classList.remove('is-photo-layer-active'));
 }
 
 // 页面内照片依次从画面中心放大到接近屏宽，停留后缩回原位置
 function playPhotoShowcase(slide) {
-  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const images = [...slide.querySelectorAll('.layout-canvas .layout-image, .page-extra-gallery img')];
-  if (images.length === 0) return;
-
-  slide._photoZoom = null;
-  slide.querySelectorAll('.layout-canvas, .page-extra-gallery').forEach(node => node.classList.remove('is-photo-layer-active'));
+  resetPhotoLayers(slide, true);
+  const zoomables = [...slide.querySelectorAll(PHOTO_ZOOM_SELECTOR)];
+  const showcases = [...slide.querySelectorAll(PHOTO_SHOWCASE_SELECTOR)];
+  // 放大关闭的照片不挂指针事件；开启的先绑定并置为可点击
+  zoomables.forEach((node) => {
+    bindPhotoZoom(node, slide);
+    node.dataset.photoReady = '1';
+  });
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced || showcases.length === 0 || typeof Element.prototype.animate !== 'function') return;
   const duration = 2700; // 500ms 入场 + 1500ms 停留 + 700ms 归位
   const growEnd = 500 / duration;
   const holdEnd = 2000 / duration;
 
-  images.forEach((img, index) => {
-    if (typeof img.animate !== 'function') return;
-    if (typeof img.getAnimations === 'function') img.getAnimations().forEach(animation => animation.cancel());
-    img.classList.remove('is-photo-active', 'is-photo-zoomed');
-    img.dataset.photoZoomed = '';
-    img.dataset.photoReady = '0';
-    bindPhotoZoom(img, slide);
+  showcases.forEach((node, index) => {
+    if (typeof node.animate !== 'function') return;
+    if (typeof node.getAnimations === 'function') node.getAnimations().forEach(animation => animation.cancel());
+    node.classList.remove('is-photo-active', 'is-photo-zoomed');
+    node.dataset.photoZoomed = '';
+    node.dataset.photoReady = '0';
 
-    const geometry = photoGeometry(img, slide);
-    if (!geometry) return;
+    const geometry = photoGeometry(node, slide);
+    if (!geometry) {
+      node.dataset.photoReady = '1';
+      return;
+    }
     const startScale = Math.min(0.22, geometry.scale * 0.18);
-    const computedOpacity = Number(window.getComputedStyle(img).opacity);
+    const computedOpacity = Number(window.getComputedStyle(node).opacity);
     const finalOpacity = Number.isFinite(computedOpacity) && computedOpacity > 0 ? computedOpacity : 1;
 
-    img.classList.add('is-photo-active');
-    img.style.willChange = 'transform, opacity';
-    const animation = img.animate([
+    const timelineNode = node.closest('.timeline-node');
+    if (timelineNode) timelineNode.classList.add('is-photo-active');
+    const layer = photoLayerOf(node);
+    if (layer) layer.classList.add('is-photo-layer-active');
+    node.classList.add('is-photo-active');
+    node.style.willChange = 'transform, opacity';
+    const animation = node.animate([
       { opacity: 0, transform: `translate(${geometry.dx}px, ${geometry.dy}px) scale(${startScale})`, offset: 0 },
       { opacity: finalOpacity, transform: `translate(${geometry.dx}px, ${geometry.dy}px) scale(${geometry.scale})`, offset: growEnd },
       { opacity: finalOpacity, transform: `translate(${geometry.dx}px, ${geometry.dy}px) scale(${geometry.scale})`, offset: holdEnd },
@@ -278,12 +333,14 @@ function playPhotoShowcase(slide) {
       fill: 'both',
     });
     const cleanup = () => {
-      img.classList.remove('is-photo-active');
-      img.style.willChange = '';
+      node.classList.remove('is-photo-active');
+      node.style.willChange = '';
+      if (timelineNode) timelineNode.classList.remove('is-photo-active');
+      releasePhotoLayer(layer);
     };
     animation.onfinish = () => {
       cleanup();
-      img.dataset.photoReady = '1';
+      node.dataset.photoReady = '1';
     };
     // 不要挂 oncancel：点击放大时会 cancel 该动画，异步的 oncancel 会把刚加上的
     // is-photo-active 又删掉，导致照片退回原层级、被后面的字幕盖住
@@ -496,6 +553,45 @@ function timelinePath(points) {
 }
 
 const TIMELINE_BODY_HEIGHT = 600;
+const TIMELINE_STYLE_DEFAULTS = Object.freeze({
+  curveColor: '',
+  curveWidth: 1.6,
+  photoW: 54,
+  photoH: 54,
+  photoRadius: 12,
+  photoBorderWidth: 1,
+  photoBorderColor: '',
+  photoFit: 'cover',
+  dateSize: 10,
+  dateColor: '',
+  nameSize: 11.5,
+  nameColor: '',
+  photoAnimate: false,
+  photoZoom: true,
+});
+
+function timelineStyleFor(element) {
+  return { ...TIMELINE_STYLE_DEFAULTS, ...((element && element.timeline) || {}) };
+}
+
+function applyTimelineStyle(node, style) {
+  const setOrRemove = (name, value) => {
+    if (value === undefined || value === null || value === '') node.style.removeProperty(name);
+    else node.style.setProperty(name, String(value));
+  };
+  setOrRemove('--tl-curve-color', style.curveColor);
+  node.style.setProperty('--tl-curve-width', String(style.curveWidth));
+  node.style.setProperty('--tl-photo-w', `${style.photoW}px`);
+  node.style.setProperty('--tl-photo-h', `${style.photoH}px`);
+  node.style.setProperty('--tl-photo-radius', `${style.photoRadius}px`);
+  node.style.setProperty('--tl-photo-border-w', `${style.photoBorderWidth}px`);
+  setOrRemove('--tl-photo-border-c', style.photoBorderColor);
+  node.style.setProperty('--tl-photo-fit', style.photoFit);
+  node.style.setProperty('--tl-date-size', `${style.dateSize}px`);
+  setOrRemove('--tl-date-c', style.dateColor);
+  node.style.setProperty('--tl-name-size', `${style.nameSize}px`);
+  setOrRemove('--tl-name-c', style.nameColor);
+}
 
 function timelineActivitiesFor(part, data) {
   return (Array.isArray(data.timelineActivities) ? data.timelineActivities : [])
@@ -503,7 +599,8 @@ function timelineActivitiesFor(part, data) {
     .sort((a, b) => (a.position || 0) - (b.position || 0));
 }
 
-function fillTimelineBody(body, activities, height) {
+function fillTimelineBody(body, activities, height, style) {
+  const tl = { ...TIMELINE_STYLE_DEFAULTS, ...(style || {}) };
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'timeline-svg');
   svg.setAttribute('viewBox', `0 0 390 ${height}`);
@@ -526,13 +623,15 @@ function fillTimelineBody(body, activities, height) {
     const point = points[index];
     const node = document.createElement('div');
     node.className = `timeline-node ${index % 2 === 0 ? 'left' : 'right'}`;
-    node.style.top = `${point.y - 27}px`;
+    node.style.top = `${point.y - (Number(tl.photoH) || 54) / 2}px`;
     node.dataset.animate = 'fadeInUp';
     node.dataset.delay = `${Math.min(180 + index * 55, 700)}ms`;
 
     const photo = document.createElement('div');
     photo.className = 'timeline-photo';
     if (item.photoUrl) {
+      if (tl.photoZoom) photo.classList.add('is-zoomable');
+      if (tl.photoAnimate) photo.classList.add('is-showcase');
       const img = document.createElement('img');
       img.src = item.photoUrl;
       img.alt = '';
@@ -561,6 +660,7 @@ function fillTimelineBody(body, activities, height) {
 }
 
 function renderTimelineLayoutElement(element, data) {
+  const style = timelineStyleFor(element);
   const node = document.createElement('div');
   node.className = 'layout-el layout-timeline';
   node.style.left = `${element.x}px`;
@@ -569,16 +669,19 @@ function renderTimelineLayoutElement(element, data) {
   node.style.height = `${element.h}px`;
   node.style.opacity = String(element.opacity);
   node.style.zIndex = String(element.z);
+  applyTimelineStyle(node, style);
   const stage = document.createElement('div');
   stage.className = 'layout-timeline-stage';
   stage.style.width = '390px';
   stage.style.height = `${TIMELINE_BODY_HEIGHT}px`;
-  stage.style.transform = `scale(${element.w / 390}, ${element.h / TIMELINE_BODY_HEIGHT})`;
+  // 等比缩放，避免照片框/文字在宽扁或瘦长元素里被拉伸；水平居中、顶部对齐
+  const scale = Math.min(element.w / 390, element.h / TIMELINE_BODY_HEIGHT);
+  stage.style.transform = `translateX(-50%) scale(${scale})`;
   const body = document.createElement('div');
   body.className = 'timeline-body';
   body.style.top = '0';
   body.style.height = `${TIMELINE_BODY_HEIGHT}px`;
-  fillTimelineBody(body, timelineActivitiesFor(data.timelinePart === 2 ? 2 : 1, data), TIMELINE_BODY_HEIGHT);
+  fillTimelineBody(body, timelineActivitiesFor(data.timelinePart === 2 ? 2 : 1, data), TIMELINE_BODY_HEIGHT, style);
   stage.append(body);
   node.append(stage);
   return node;
@@ -588,6 +691,8 @@ function buildTimelinePage(stage, page, data) {
   const config = page.config || {};
   const part = config.part === 2 ? 2 : 1;
   const activities = timelineActivitiesFor(part, data);
+  const style = timelineStyleFor(null);
+  applyTimelineStyle(stage, style);
 
   const head = document.createElement('div');
   head.className = 'timeline-head';
@@ -621,7 +726,7 @@ function buildTimelinePage(stage, page, data) {
 
   const body = document.createElement('div');
   body.className = 'timeline-body';
-  fillTimelineBody(body, activities, TIMELINE_BODY_HEIGHT);
+  fillTimelineBody(body, activities, TIMELINE_BODY_HEIGHT, style);
   stage.append(body);
 
   const footerText = substituteStoryText(config.footer, data);

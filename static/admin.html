@@ -178,7 +178,7 @@
     <section id="tab-archives" class="tab-panel" hidden>
       <div class="card editor">
         <h2>归档当前数据</h2>
-        <p class="muted">把当前<strong>名单、成员照片（含附加图片）、成员音乐</strong>打包成 zip。共享背景图、装饰图、字体、主题与页面配置不会进入归档。</p>
+        <p class="muted">把当前<strong>名单、成员照片（含附加图片）、成员音乐、活动总览（活动列表与照片）</strong>打包成 zip。共享背景图、装饰图、字体、主题与页面配置不会进入归档。</p>
         <div class="toolbar">
           <label class="field-label" for="archiveYear">年份</label>
           <input id="archiveYear" class="field select-narrow" type="number" min="2000" max="2100" step="1">
@@ -216,6 +216,7 @@
           <label class="check-all"><input id="restoreRoster" type="checkbox" checked> 名单（清空现有名单后写入）</label>
           <label class="check-all"><input id="restorePhotos" type="checkbox" checked> 照片（清空成员照片后写入）</label>
           <label class="check-all"><input id="restoreMusic" type="checkbox" checked> 音乐（清空成员音乐后写入）</label>
+          <label class="check-all" id="restoreTimelineLabel"><input id="restoreTimeline" type="checkbox" checked> 活动总览（活动列表与照片）</label>
           <label class="check-all"><input id="restoreSetYear" type="checkbox" checked> 同时把学期设为归档学期</label>
           <label class="check-all" id="restoreKeepLabel"><input id="restoreKeep" type="checkbox" checked> 同时保存为正式快照</label>
         </div>
@@ -472,6 +473,42 @@
                     <option value="cover">裁剪铺满</option>
                   </select></label>
                   <label>圆角<input id="layoutRadius" class="field" type="number" min="0" max="100"></label>
+                </div>
+              </div>
+              <div id="layoutTimelineProps" hidden>
+                <p class="muted">只影响当前时间轴元素；颜色留空跟随主题。</p>
+                <div class="grid">
+                  <label>曲线颜色 <span class="color-row">
+                    <input id="layoutTlCurveColor" class="color-input" type="color">
+                    <input id="layoutTlCurveColorHex" class="field" type="text" maxlength="7" placeholder="跟随主题">
+                  </span></label>
+                  <label>曲线粗细<input id="layoutTlCurveWidth" class="field" type="number" min="0.5" max="6" step="0.1"></label>
+                  <label>照片宽<input id="layoutTlPhotoW" class="field" type="number" min="24" max="120" step="1"></label>
+                  <label>照片高<input id="layoutTlPhotoH" class="field" type="number" min="24" max="120" step="1"></label>
+                  <label>圆角<input id="layoutTlPhotoRadius" class="field" type="number" min="0" max="50" step="1"></label>
+                  <label>描边宽<input id="layoutTlBorderWidth" class="field" type="number" min="0" max="6" step="0.5"></label>
+                  <label>描边色 <span class="color-row">
+                    <input id="layoutTlBorderColor" class="color-input" type="color">
+                    <input id="layoutTlBorderColorHex" class="field" type="text" maxlength="7" placeholder="跟随主题">
+                  </span></label>
+                  <label>照片填充<select id="layoutTlPhotoFit" class="field">
+                    <option value="cover">裁剪铺满</option>
+                    <option value="contain">完整显示</option>
+                  </select></label>
+                  <label>日期字号<input id="layoutTlDateSize" class="field" type="number" min="8" max="20" step="0.5"></label>
+                  <label>日期颜色 <span class="color-row">
+                    <input id="layoutTlDateColor" class="color-input" type="color">
+                    <input id="layoutTlDateColorHex" class="field" type="text" maxlength="7" placeholder="跟随主题">
+                  </span></label>
+                  <label>标题字号<input id="layoutTlNameSize" class="field" type="number" min="8" max="20" step="0.5"></label>
+                  <label>标题颜色 <span class="color-row">
+                    <input id="layoutTlNameColor" class="color-input" type="color">
+                    <input id="layoutTlNameColorHex" class="field" type="text" maxlength="7" placeholder="跟随主题">
+                  </span></label>
+                </div>
+                <div class="toolbar">
+                  <label class="check-all"><input id="layoutTlPhotoAnimate" type="checkbox"> 图片进入动画</label>
+                  <label class="check-all"><input id="layoutTlPhotoZoom" type="checkbox"> 点击放大</label>
                 </div>
               </div>
               <div class="toolbar">
@@ -823,7 +860,16 @@
         <p class="muted">用于成员端第 2—3 页时间轴。建议每页不超过 10 场活动，超出可能显示过密；照片建议横版或方图，缺图显示占位。</p>
         <div class="toolbar">
           <button id="timelineAdd" class="primary" type="button">添加活动</button>
+          <label class="ghost file-picker">批量导入照片<input id="timelineBatchInput" type="file" accept="image/*" multiple hidden></label>
+          <label class="check-all"><input id="timelineBatchOverwrite" type="checkbox"> 覆盖已有照片</label>
           <span id="timelineHint" class="muted"></span>
+        </div>
+        <p class="muted">批量照片命名：<code>act-01.jpg</code> 按活动 id 匹配；<code>01.jpg</code> 按当前列表第 1 位匹配。支持 jpg/jpeg/png/webp，同一活动多格式优先 jpg。HEIC 请先转 JPG。</p>
+        <div id="timelineBatchPlan" class="list" hidden></div>
+        <div id="timelineBatchProgress" class="muted" hidden></div>
+        <div class="toolbar" id="timelineBatchActions" hidden>
+          <button id="timelineBatchConfirm" class="primary" type="button">开始上传</button>
+          <button id="timelineBatchCancel" class="ghost" type="button">取消</button>
         </div>
         <div id="timelineList" class="list"></div>
       </div>
@@ -882,6 +928,12 @@
 
 <!-- 轻提示：成功/信息类反馈，右下角自动消失 -->
 <div id="toastBox" class="toast-box" aria-live="polite"></div>
+
+<!-- 活动照片大图预览 -->
+<div id="photoLightbox" class="photo-lightbox" role="dialog" aria-modal="true" aria-label="照片预览" hidden>
+  <img id="photoLightboxImg" alt="">
+  <p id="photoLightboxCaption" class="photo-lightbox-caption"></p>
+</div>
 
 <!-- 统一对话框：替代原生的 confirm / alert / prompt -->
 <div id="dialogOverlay" class="overlay dialog-overlay" hidden>
