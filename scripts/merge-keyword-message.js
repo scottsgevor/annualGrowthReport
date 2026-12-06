@@ -2,6 +2,7 @@
 // 把「关键词与寄语」部门表合并进活动记录导入名单：
 // - 按学号匹配；双部门成员的关键词用「、」合并，每份寄语后加「——<部门>负责人」；
 // - 单人成员同样加部门落款；非空值覆盖已有值，空白值不覆盖；
+// - 同一部门有「xx-寄语已填.xlsx」时优先用已填版，落款仍为 xx 负责人；
 // - 负责人（主席团及各部门负责人）：关键词统一「奋斗」、寄语留空、隐藏「15-message」；
 // - 只新增/更新「学期关键词」「部长寄语」「隐藏页面」三列，保留原 A–F 列。
 // 注意：activity-stats.js 会重写导入名单，重跑它之后需要再执行本脚本。
@@ -24,7 +25,7 @@ const HIDDEN_MESSAGE_KEY = '15-message';
 
 const cellText = value => String(value == null ? '' : value).trim();
 
-function readDepartmentFile(filePath, fileOrder) {
+function readDepartmentFile(filePath, fileOrder, departmentName) {
   const workbook = XLSX.readFile(filePath);
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) throw new Error(`${filePath} 没有工作表`);
@@ -50,7 +51,7 @@ function readDepartmentFile(filePath, fileOrder) {
     }
   }
   if (headerIndex < 0) throw new Error(`${filePath} 缺少「学号/姓名/学期关键词/部长寄语」表头`);
-  const department = path.basename(filePath).replace(/\.xlsx?$/i, '').trim();
+  const department = departmentName || path.basename(filePath).replace(/\.xlsx?$/i, '').trim();
   const rows = [];
   for (let index = headerIndex + 1; index < aoa.length; index += 1) {
     const id = cellText(aoa[index][idCol]);
@@ -66,6 +67,22 @@ function readDepartmentFile(filePath, fileOrder) {
     });
   }
   return rows;
+}
+
+// 同一部门同时有原文件和「-寄语已填」文件时，优先用已填版；文件名后缀不作为部门名
+function selectDepartmentFiles(dir) {
+  const byDepartment = new Map();
+  for (const name of fs.readdirSync(dir)) {
+    if (!/\.xlsx?$/i.test(name)) continue;
+    const base = name.replace(/\.xlsx?$/i, '');
+    const filled = /[-_]寄语已填$/.test(base);
+    const department = base.replace(/[-_]寄语已填$/, '').trim();
+    const current = byDepartment.get(department);
+    if (!current || (filled && !current.filled)) {
+      byDepartment.set(department, { name, department, filled });
+    }
+  }
+  return [...byDepartment.values()].sort((a, b) => a.department.localeCompare(b.department, 'zh'));
 }
 
 function readRoster(filePath) {
@@ -169,19 +186,17 @@ function main() {
   if (!fs.existsSync(keywordDir)) throw new Error(`找不到关键词目录：${keywordDir}`);
   if (!fs.existsSync(importPath)) throw new Error(`找不到导入名单：${importPath}`);
 
-  const files = fs.readdirSync(keywordDir)
-    .filter(name => /\.xlsx?$/i.test(name))
-    .sort((a, b) => a.localeCompare(b, 'zh'));
+  const files = selectDepartmentFiles(keywordDir);
   if (files.length === 0) throw new Error('关键词目录里没有 xlsx 文件');
 
   const entries = [];
   let skippedFiles = 0;
-  files.forEach((name, index) => {
+  files.forEach((file, index) => {
     try {
-      entries.push(...readDepartmentFile(path.join(keywordDir, name), index));
+      entries.push(...readDepartmentFile(path.join(keywordDir, file.name), index, file.department));
     } catch (error) {
       skippedFiles += 1;
-      console.warn(`跳过 ${name}：${error.message}`);
+      console.warn(`跳过 ${file.name}：${error.message}`);
     }
   });
 
