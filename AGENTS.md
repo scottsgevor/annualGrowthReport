@@ -23,6 +23,7 @@ admins(username PK, password_hash, created_at, password_changed_at, last_login_a
 ```
 
 - 成员端无密码（`password_hash` 启动迁移已删）；`theme`→`themes.id`，NULL=默认；`join_date` 存 `YYYY-MM-DD`（不展示天数）；`hidden_pages` 为隐藏页 key 的 JSON 数组，NULL/空=全显示（规则见 §8）。
+- 背景图：`static/images/default/` 是默认套（原根目录共享图已迁入）；`students.bg_dir` 为空/非法时用 `default`（不再自动读学号目录）；个人页缺图回退 default，统一页缺图无背景（详见 §8）。
 - `db.js` 启动迁移：补 `bg_dir/bg_music/join_date/theme/hidden_pages/minister_signature` 与活动/关键词列（`partner_count` INTEGER），旧 `join_days` 折算删列；seed 默认主题、16 页、`report_*`；旧 8 页经 `pages_story_v1`→`pages_revision_v1` 变修订 16 页；`timeline_activities_seeded_v1` seed 17 场活动；`layout_revision_v1` 仅替换旧默认 layout。
 - `timeline_activities`：第 2—3 页全局数据（`part` 1|2，`position` 排序）；照片存 `static/images/activities/<id>.<ext>`（URL 带版本指纹）；进学期归档（类别 `timeline`）。
 - `partner` 为旧「年度伙伴」字段，仅 UPSERT/撤销保留，不导入导出展示；人数用 `partner_count`（空按同部门人数回退）。
