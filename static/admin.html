@@ -77,15 +77,16 @@
       </div>
       <p id="ownDirHint" class="muted"></p>
 
-      <h2>该成员的专属背景图</h2>
-      <p class="muted">放在 <code id="ownDirPath"></code> 下，会覆盖同名的共享图；某个槽位没配就用共享图或页面自带渐变。统一文案页只使用共享图，不在此列。</p>
+      <h2>该成员当前使用的背景套（个人页）</h2>
+      <p class="muted">当前套目录：<code id="ownDirPath"></code>。个人页先用套内图，缺图回退 <code>images/default/</code>；统一页（story / timeline）请在下方「背景套」区按整套管理。修改这里会直接影响整套，使用同一套的成员都会看到变化。</p>
       <div id="ownSlots" class="slots"></div>
 
-      <h2>共享背景图（所有成员的默认图）</h2>
+      <h2>默认套背景图（images/default/，未指定背景套的成员使用）</h2>
+      <p class="muted">包含全部 16 页；这里修改会影响所有使用 default 套的成员。默认套不可删除，只能替换上传。</p>
       <div id="sharedSlots" class="slots"></div>
 
       <h2>背景套（多套全量背景）</h2>
-      <p class="muted">把同一套图按页面 key 命名后上传到 <code>images/&lt;套名&gt;/</code>，再批量指派给成员。未覆盖的页面自动回退共享图；统一文案页（story / timeline）只使用根目录共享图，套内对应槽位会被跳过。</p>
+      <p class="muted">把同一套图按页面 key 命名后上传到 <code>images/&lt;套名&gt;/</code>，再批量指派给成员。一套可含全部 16 页（含 story / timeline）；个人页缺图自动回退 <code>default</code> 套，统一页缺图不显示背景。未指定背景套的成员自动使用 <code>default</code> 套。</p>
       <div class="toolbar">
         <label class="field-label" for="bgSetName">套名</label>
         <input id="bgSetName" class="field select-narrow" type="text" maxlength="64" placeholder="例如 set-2026秋">
@@ -130,15 +131,15 @@
 
       <h2>批量上传（按文件名/目录自动归属）</h2>
       <div class="muted batch-help">
-        <p>一次选择多个文件或整个文件夹。文件夹可以选包含学号目录的父文件夹，也可以直接选某个学号文件夹。</p>
+        <p>一次选择多个文件或整个文件夹。文件夹可以选包含学号目录的父文件夹，也可以直接选某个学号文件夹；成员目录需要把该成员的背景图目录设为该学号才会生效（未指定时使用 default 套）。</p>
         <ul>
-          <li><strong>共享背景图</strong>：<code>01-cover.jpg</code> → 所有成员</li>
-          <li><strong>成员背景图</strong>：<code>2021001-01-cover.jpg</code>、<code>2021001_01-cover.jpg</code> 或文件夹 <code>2021001/01-cover.jpg</code> → 只有该成员（覆盖共享图）</li>
+          <li><strong>默认套背景图</strong>：<code>01-cover.jpg</code> → 写入 <code>images/default/</code>，所有未指定背景套的成员使用</li>
+          <li><strong>成员背景图</strong>：<code>2021001-01-cover.jpg</code>、<code>2021001_01-cover.jpg</code> 或文件夹 <code>2021001/01-cover.jpg</code> → 写入 <code>images/2021001/</code>；需在批量媒体或编辑里把该成员背景图目录设为该学号才生效（未指定时使用 default 套）</li>
           <li><strong>成员附加图片</strong>：<code>2021001__07-memory-1__01.jpg</code>（学号与页面 key 之间是<strong>双下划线</strong>），或文件夹 <code>2021001/07-memory-1/01.jpg</code> → 该成员该页的照片，按文件名排序</li>
           <li><strong>背景音乐</strong>：<code>2021001.mp3</code> → 该成员的音乐，与学号同名自动生效</li>
         </ul>
         <p>页面槽位名：<span id="batchKeys"></span>。</p>
-        <p>统一文案页只支持共享背景图；不能作为成员专属图或成员附加图片的归属页。</p>
+        <p>统一页（story / timeline）图片请通过上方「背景套」上传，或作为默认套图写入 <code>images/default/</code>；成员专属图与成员附加图片仍只支持个人页。</p>
         <p>附加图片只是素材；页面排版里要有对应图片槽位才会按设计位置显示。未占用的照片会临时显示在页面底部。</p>
         <p>支持 jpg / jpeg / png / webp 和 mp3 / m4a / ogg / wav；同名默认跳过，可勾选「同名文件直接覆盖」。</p>
       </div>
@@ -153,7 +154,7 @@
         <label class="check-all check-danger"><input id="batchPurgePhotos" type="checkbox"> 上传前清空成员照片</label>
         <label class="check-all check-danger"><input id="batchPurgeMusic" type="checkbox"> 上传前清空成员音乐</label>
       </div>
-      <p class="muted">清空只影响成员数据：<code>images/&lt;学号或自定义目录&gt;/</code>、<code>images/extras/</code> 与 <code>music/</code>；共享背景图（images 根目录）、装饰图、字体不会被删除，文件删除不可撤销。</p>
+      <p class="muted">清空只影响成员数据：<code>images/&lt;学号或自定义目录&gt;/</code>、<code>images/extras/</code> 与 <code>music/</code>；默认套（<code>images/default/</code>）、装饰图、字体不会被删除，文件删除不可撤销。</p>
       <div class="toolbar">
         <button id="batchUploadBtn" class="primary" type="button" disabled>开始上传</button>
         <button id="batchClearPlanBtn" class="ghost" type="button" disabled>清空清单</button>
@@ -201,7 +202,7 @@
     <section id="tab-archives" class="tab-panel" hidden>
       <div class="card editor">
         <h2>归档当前数据</h2>
-        <p class="muted">把当前<strong>名单、成员照片（含附加图片）、成员音乐、活动总览（活动列表与照片）</strong>打包成 zip。共享背景图、装饰图、字体、主题与页面配置不会进入归档。</p>
+        <p class="muted">把当前<strong>名单、成员照片（含附加图片）、成员音乐、活动总览（活动列表与照片）</strong>打包成 zip。默认套（<code>images/default/</code>）、其他背景套、装饰图、字体、主题与页面配置不会进入归档。</p>
         <div class="toolbar">
           <label class="field-label" for="archiveYear">年份</label>
           <input id="archiveYear" class="field select-narrow" type="number" min="2000" max="2100" step="1">
@@ -695,7 +696,7 @@
       <label>志愿时长<input id="f_volunteerHours" class="field" type="number" inputmode="decimal" step="0.5"></label>
       <label>活动次数<input id="f_activityCount" class="field" type="number" inputmode="numeric" step="1"></label>
       <label>伙伴人数<input id="f_partnerCount" class="field" type="number" inputmode="numeric" min="0" step="1" placeholder="留空=按部门人数"></label>
-      <label>背景图目录<input id="f_bgDir" class="field" type="text" maxlength="64" list="bgDirOptions" placeholder="留空=用学号目录，可输入背景套名"></label>
+      <label>背景图目录<input id="f_bgDir" class="field" type="text" maxlength="64" list="bgDirOptions" placeholder="留空=default 套，可输入背景套名"></label>
       <datalist id="bgDirOptions"></datalist>
       <label>背景音乐<input id="f_bgMusic" class="field" type="text" maxlength="64" placeholder="留空=找与学号同名"></label>
       <label>主题<select id="f_theme" class="field"></select></label>
@@ -798,7 +799,7 @@
     <div class="toolbar" id="batchAutoActivitiesRow" hidden>
       <button id="batchAutoActivitiesBtn" class="ghost" type="button">按成员依次自动生成活动记录</button>
     </div>
-    <p class="muted">注意：清空「背景图目录」或「背景音乐」会让这些成员回到默认规则（学号目录 / 与学号同名的音乐）。</p>
+    <p class="muted">注意：清空「背景图目录」或「背景音乐」会让这些成员回到默认规则（default 套 / 与学号同名的音乐）。</p>
     <p id="batchMessage" class="msg error" hidden></p>
     <div class="toolbar">
       <button class="primary" type="submit">应用</button>
@@ -817,8 +818,8 @@
       <select id="mediaBatchAction" class="field">
         <option value="music">指派背景音乐</option>
         <option value="dir">设置背景图目录</option>
-        <option value="upload">上传专属背景图（每人各存一份）</option>
-        <option value="remove">删除专属背景图（回到共享图）</option>
+        <option value="upload">上传到成员当前背景套</option>
+        <option value="remove">删除当前套该槽位图（回退 default）</option>
       </select>
     </label>
 
@@ -838,7 +839,7 @@
           <input id="mediaBatchDirValue" class="field" type="text" maxlength="64" placeholder="例如 2021001 或 shared-theme">
         </label>
       </div>
-      <p class="muted">选「（默认，用学号目录）」会清除设置；选背景套可让这些成员共用整套图。需要手打目录名时选「（自定义…）」。</p>
+      <p class="muted">选「（默认，用 default 套）」会清除设置；选背景套可让这些成员共用整套图。需要手打目录名时选「（自定义…）」。</p>
     </div>
 
     <div id="mediaBatchUploadRow" hidden>
@@ -848,14 +849,14 @@
       <label>图片文件
         <input id="mediaBatchImage" class="field" type="file" accept="image/*">
       </label>
-      <p class="muted">同一张图会写进每名成员各自的目录（images/学号/槽位名），同名直接覆盖。</p>
+      <p class="muted">同一张图会写进每名成员当前的背景套（<code>images/&lt;套名 或 default&gt;/槽位名</code>），同名直接覆盖；未指定套的成员写入 default，会影响所有 default 成员。</p>
     </div>
 
     <div id="mediaBatchRemoveRow" hidden>
       <label>槽位
         <select id="mediaBatchRemoveKey" class="field"></select>
       </label>
-      <p class="muted">删除这些成员在该槽位的专属图，删掉后他们回落到共享图或页面自带渐变；没有专属图的成员会被跳过。</p>
+      <p class="muted">删除这些成员在当前背景套该槽位的图，删掉后个人页回退 default 套或页面自带渐变；default 套不可删除，使用 default 的成员会被跳过。</p>
     </div>
 
     <p id="mediaBatchMessage" class="msg error" hidden></p>

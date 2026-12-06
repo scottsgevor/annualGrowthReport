@@ -141,6 +141,8 @@ app.get('/api/media-auth', async (req, res) => {
     // images 根目录下的共享背景图：所有已登录成员都可使用
     if (slash < 0) return res.status(200).end();
     const seg = rest.slice(0, slash);
+    // 默认背景套是共享素材，所有已登录成员都可使用
+    if (seg === 'default') return res.status(200).end();
     // 活动一览照片是给全体成员看的
     if (seg === 'activities') return res.status(200).end();
     if (seg === 'decor') return res.status(200).end();

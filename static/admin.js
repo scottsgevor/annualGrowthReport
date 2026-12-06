@@ -341,7 +341,7 @@ async function enterPanel() {
     $('#headerHint').textContent = (state.meta.headers || []).join('、');
     const memberKeys = memberPageKeyList();
     const storyKeys = storyPageKeyList();
-    $('#batchKeys').textContent = `成员页：${memberKeys.join('、')}${storyKeys.length ? `；统一页（仅共享）：${storyKeys.join('、')}` : ''}`;
+    $('#batchKeys').textContent = `成员页：${memberKeys.join('、')}${storyKeys.length ? `；统一页（仅默认套/共享）：${storyKeys.join('、')}` : ''}`;
     const banner = $('#warnBanner');
     const themeReady = Boolean(state.meta.features && state.meta.features.theme && state.meta.extensions && state.meta.extensions.font);
     if (!state.meta.extensions) {
@@ -1070,7 +1070,7 @@ async function previewReport(item) {
       ['伙伴人数', data.partnerLine || '—'],
       ['学期关键词', data.keyword || '未填'],
       ['部长寄语', data.message],
-      ['背景图目录', data.bgDir || '（未指定，用学号目录）'],
+      ['背景图目录', data.bgDir || '（未指定，用 default 套）'],
       ['背景音乐', data.bgMusic || '（未指定，找与学号同名）'],
       ['主题', themeLabel],
       ['页面数', `${Array.isArray(data.pages) ? data.pages.length : 0} 页${Array.isArray(data.hiddenPageKeys) && data.hiddenPageKeys.length > 0 ? `（隐藏 ${data.hiddenPageKeys.length} 页：${data.hiddenPageKeys.join('、')}）` : ''}`],
@@ -1116,10 +1116,10 @@ $('#realPreviewBtn').addEventListener('click', () => {
 
 /* ---------- 批量媒体操作 ---------- */
 
-// 成员的专属图目录：显式指定过就用它，否则用学号
+// 成员的当前背景套：显式指定过就用它，否则用 default
 function mediaDirOf(studentId) {
   const student = state.students.find(item => item.studentId === studentId);
-  return (student && student.bgDir) || studentId;
+  return (student && student.bgDir) || 'default';
 }
 
 function showMediaBatchMessage(text) {
@@ -1182,7 +1182,7 @@ $('#batchMediaBtn').addEventListener('click', () => {
 
   const dirSelect = $('#mediaBatchDirSelect');
   dirSelect.textContent = '';
-  const defaultDir = el('option', null, '（默认，用学号目录）');
+  const defaultDir = el('option', null, '（默认，用 default 套）');
   defaultDir.value = '';
   dirSelect.append(defaultDir);
   for (const set of ((state.bgSets && state.bgSets.sets) || [])) {
@@ -1245,12 +1245,12 @@ $('#mediaBatchForm').addEventListener('submit', async (event) => {
       if (file.size > state.meta.limits.image) return showMediaBatchMessage(`图片不能超过 ${Math.round(state.meta.limits.image / 1024 / 1024)}MB`);
 
       const slot = $('#mediaBatchSlotKey').value;
-      if (!await confirmDialog(`将把这张图写进 ${ids.length} 位成员各自的专属目录（同名直接覆盖），继续吗？`, { title: '批量上传专属图', confirmText: '上传' })) return;
+      if (!await confirmDialog(`将把这张图写进 ${ids.length} 位成员当前的背景套（未指定套的写入 default，同名直接覆盖），继续吗？`, { title: '批量上传背景图', confirmText: '上传' })) return;
 
       let done = 0;
       let failed = 0;
       for (const [index, studentId] of ids.entries()) {
-        // 必须写进该成员实际读取的目录（显式指定过图目录时就不是学号目录）
+        // 必须写进该成员实际读取的背景套（未指定时是 default）
         const dir = mediaDirOf(studentId);
         progress.textContent = `上传中 ${index + 1}/${ids.length}：${dir}`;
         try {
@@ -1271,12 +1271,13 @@ $('#mediaBatchForm').addEventListener('submit', async (event) => {
       const targets = [];
       for (const studentId of ids) {
         const dir = mediaDirOf(studentId);
+        if (dir === 'default') continue;
         const entry = state.media.images.dirs.find(item => item.dir === dir);
         const file = entry && entry.files.find(item => item.key === slot && item.supported);
         if (file) targets.push({ dir, name: file.name });
       }
-      if (targets.length === 0) return showMediaBatchMessage('这些成员在该槽位都没有专属图，无需删除');
-      if (!await confirmDialog(`将删除 ${targets.length} 位成员在「${slot}」的专属图（媒体文件删除后无法撤销），继续吗？`, { title: '删除专属图', confirmText: '删除', danger: true })) return;
+      if (targets.length === 0) return showMediaBatchMessage('这些成员在当前套该槽位都没有可删除的图（default 套不可删除）');
+      if (!await confirmDialog(`将删除 ${targets.length} 位成员在当前背景套「${slot}」的图（媒体文件删除后无法撤销），继续吗？`, { title: '删除背景图', confirmText: '删除', danger: true })) return;
 
       let done = 0;
       let failed = 0;
@@ -1377,7 +1378,7 @@ function renderBgSets() {
   for (const set of data.sets) {
     const row = el('div', 'row');
     const main = el('div', 'row-main');
-    main.append(el('strong', null, `${set.name} · 覆盖 ${set.coversEnabled}/${set.enabledTotal} 页`));
+    main.append(el('strong', null, `${set.name}${set.isDefault ? '（默认套）' : ''} · 覆盖 ${set.coversEnabled}/${set.enabledTotal} 页`));
     main.append(el('div', 'muted', `已配置：${set.slots.length ? set.slots.join('、') : '无'}`));
     if (set.missing.length) main.append(el('div', 'muted', `缺失：${set.missing.join('、')}`));
     main.append(el('div', 'muted', `使用中：${set.usedBy.length ? set.usedBy.map(user => `${user.name}（${user.studentId}）`).join('、') : '未指派'}`));
@@ -1407,7 +1408,12 @@ function renderBgSets() {
 
     const actions = el('div', 'row-actions');
     actions.append(button('指派给勾选成员', 'ghost', () => assignBgSet(set.name)));
-    actions.append(button('删除整套', 'danger', () => deleteBgSet(set)));
+    const removeButton = button('删除整套', 'danger', () => deleteBgSet(set));
+    if (set.isDefault) {
+      removeButton.disabled = true;
+      removeButton.title = '默认套不可删除';
+    }
+    actions.append(removeButton);
     row.append(main, actions);
     box.append(row);
   }
@@ -1424,11 +1430,10 @@ function parseBgSetFile(file) {
   if (!extensions.includes(ext)) return { error: `格式不支持：${file.name}` };
   const stem = file.name.slice(0, file.name.length - ext.length);
   const legacyKeys = (state.meta && state.meta.legacyPageKeys) || [];
-  const storyKeys = new Set(storyPageKeyList());
-  if (storyKeys.has(stem)) {
-    return { status: 'skip', key: stem, name: `${stem}${ext}`, reason: '统一页只支持共享图，将跳过' };
-  }
-  if (memberPageKeyList().includes(stem) || legacyKeys.includes(stem)) {
+  const allKeys = ((state.meta && state.meta.pages) || [])
+    .filter(page => page.enabled)
+    .map(page => page.key);
+  if (allKeys.includes(stem) || legacyKeys.includes(stem)) {
     return { status: 'ok', key: stem, name: `${stem}${ext}`, reason: '' };
   }
   return { error: `未识别页面槽位：${stem}` };
@@ -1457,14 +1462,14 @@ function renderBgSetPlan() {
   if (!box) return;
   box.textContent = '';
   if (state.bgSetPlan.length === 0) return;
-  const counts = { ok: 0, skip: 0, error: 0 };
+  const counts = { ok: 0, error: 0 };
   for (const entry of state.bgSetPlan) counts[entry.status] += 1;
-  box.append(el('p', 'muted', `可上传 ${counts.ok} 张；统一页跳过 ${counts.skip} 张；未识别 ${counts.error} 张`));
+  box.append(el('p', 'muted', `可上传 ${counts.ok} 张；未识别 ${counts.error} 张`));
   for (const entry of state.bgSetPlan) {
     const row = el('div', 'row');
     const main = el('div', 'row-main');
     main.append(el('strong', null, entry.name));
-    const label = entry.status === 'ok' ? '可上传' : entry.status === 'skip' ? '将跳过' : '未识别';
+    const label = entry.status === 'ok' ? '可上传' : '未识别';
     main.append(el('div', 'muted', `[${label}] ${entry.status === 'ok' ? `槽位 ${entry.key}` : entry.reason}`));
     const actions = el('div', 'row-actions');
     actions.append(button('移除', 'ghost', () => {
@@ -1487,7 +1492,7 @@ function updateBgSetUploadState() {
   const okCount = state.bgSetPlan.filter(entry => entry.status === 'ok').length;
   hint.textContent = error || (state.bgSetPlan.length
     ? `已选 ${state.bgSetPlan.length} 个文件，可上传 ${okCount} 张`
-    : '图片文件名必须是页面 key（如 07-memory-1.jpg）；统一文案页槽位会被跳过。');
+    : '图片文件名必须是页面 key（如 07-memory-1.jpg、02-story-start.jpg）；一套可含全部 16 页。');
   uploadButton.disabled = Boolean(error) || okCount === 0;
 }
 
@@ -1525,7 +1530,7 @@ async function uploadBgSet() {
 async function assignBgSet(name) {
   const ids = Array.from(state.selected || []);
   if (ids.length === 0) return alertDialog('请先在「成员」页勾选要指派的成员');
-  if (!await confirmDialog(`将 ${ids.length} 位成员的背景图目录设为「${name}」？未覆盖的页面会回退共享图。`, { title: '批量指派背景套', confirmText: '指派' })) return;
+  if (!await confirmDialog(`将 ${ids.length} 位成员的背景图目录设为「${name}」？未覆盖的个人页会回退 default 套，统一页缺图将不显示背景。`, { title: '批量指派背景套', confirmText: '指派' })) return;
   try {
     const result = await request('/students/batch', { method: 'POST', body: { studentIds: ids, set: { bgDir: name } } });
     clearSelection();
@@ -1541,10 +1546,11 @@ async function assignBgSet(name) {
 }
 
 async function deleteBgSet(set) {
+  if (set.isDefault) return alertDialog('默认套不可删除');
   const dirEntry = state.media && state.media.images.dirs.find(item => item.dir === set.name);
   const files = dirEntry ? dirEntry.files.filter(file => file.supported) : [];
   if (files.length === 0) return alertDialog('该套没有可删除的图片文件');
-  if (!await confirmDialog(`将删除背景套「${set.name}」的 ${files.length} 个文件（不可撤销）；仍在使用它的成员会自动回退到共享图，继续吗？`, { title: '删除整套', confirmText: '删除', danger: true })) return;
+  if (!await confirmDialog(`将删除背景套「${set.name}」的 ${files.length} 个文件（不可撤销）；仍在使用它的成员会自动回退到 default 套，继续吗？`, { title: '删除整套', confirmText: '删除', danger: true })) return;
 
   const progress = $('#bgSetProgress');
   let done = 0;
@@ -1693,16 +1699,16 @@ function renderMedia() {
   }
   const extensions = state.meta.extensions.image;
   const student = state.students.find(item => item.studentId === state.mediaStudentId) || null;
-  const ownDir = student ? (student.bgDir || student.studentId) : '';
+  const ownDir = student ? (student.bgDir || 'default') : '';
   const ownFiles = (state.media.images.dirs.find(entry => entry.dir === ownDir) || { files: [] }).files;
 
   $('#ownDirHint').textContent = student
-    ? `当前成员：${student.name}（${student.studentId}）；专属目录：images/${ownDir}/${student.bgDir ? '（Excel/编辑里显式指定）' : '（默认用学号）'}`
+    ? `当前成员：${student.name}（${student.studentId}）；背景套：images/${ownDir}/` + (student.bgDir ? '（显式指定；上传/替换会修改整套）' : '（默认套，所有未指定套的成员共用）')
     : '还没有成员';
-  $('#ownDirPath').textContent = ownDir ? `images/${ownDir}/` : 'images/<学号>/';
+  $('#ownDirPath').textContent = ownDir ? `images/${ownDir}/` : 'images/default/';
 
   renderSlots($('#ownSlots'), memberPageKeyList(), ownFiles, extensions, 'own', ownDir, student);
-  renderSlots($('#sharedSlots'), state.meta.pageKeys, state.media.images.shared, extensions, 'shared', '', student);
+  renderSlots($('#sharedSlots'), state.meta.pageKeys, state.media.images.shared, extensions, 'shared', 'default', student);
   renderMusic(student);
 }
 
@@ -1740,7 +1746,8 @@ function renderSlots(container, keys, files, extensions, scope, dir, student) {
     });
     actions.append(input);
     actions.append(button(active ? '替换' : '上传', 'ghost', () => input.click()));
-    if (active) {
+    // 默认套是共享素材，只允许替换，不允许删除
+    if (active && scope !== 'shared' && dir !== 'default') {
       actions.append(button('删除', 'danger', () => deleteMedia('image', dir, active.name)));
     }
     card.append(actions);
@@ -1991,7 +1998,7 @@ function parseMediaFile(file) {
     return { kind: 'extra', studentId: parts[0], pageKey: parts[1], name: baseName };
   }
   if (parts.length >= 3 && studentStmExists(parts[0]) && storyKeys.has(parts[1]) && imageExts.includes(ext)) {
-    return { error: '统一文案页只支持共享背景图，不能作为成员附加图片' };
+    return { error: '统一页不接受成员附加图片' };
   }
 
   // 1) 文件夹形式：<学号>/<槽位>.<扩展名>
@@ -1999,16 +2006,16 @@ function parseMediaFile(file) {
     return { kind: 'image', dir: folder, name: `${stem}${ext}`, studentId: folder };
   }
   if (folder && storyKeys.has(stem) && imageExts.includes(ext)) {
-    return { error: '统一文案页只支持共享背景图，不能上传成员专属图' };
+    return { error: '统一页图片请用背景套上传，不能写入成员目录' };
   }
-  // 2) 共享图：<槽位>.<扩展名>
+  // 2) 默认套图：<槽位>.<扩展名>
   if (!folder && sharedKeys.includes(stem) && imageExts.includes(ext)) {
-    return { kind: 'image', dir: '', name: `${stem}${ext}` };
+    return { kind: 'image', dir: 'default', name: `${stem}${ext}` };
   }
   // 3) 成员专属图：<学号>-<槽位>.<扩展名> 或 <学号>_<槽位>.<扩展名>
   const matched = stem.match(/^(.+?)[-_](.+)$/);
   if (matched && storyKeys.has(matched[2]) && imageExts.includes(ext)) {
-    return { error: '统一文案页只支持共享背景图，不能上传成员专属图' };
+    return { error: '统一页图片请用背景套上传，不能写入成员目录' };
   }
   if (matched && memberFileKeys.includes(matched[2]) && imageExts.includes(ext)) {
     return { kind: 'image', dir: matched[1], name: `${matched[2]}${ext}`, studentId: matched[1] };
@@ -2020,7 +2027,7 @@ function parseMediaFile(file) {
     const rest = stem.slice(extraSep + 2);
     const storyKey = [...storyKeys].find(key => rest.startsWith(`${key}__`));
     if (storyKey) {
-      return { error: '统一文案页只支持共享背景图，不能作为成员附加图片' };
+      return { error: '统一页不接受成员附加图片' };
     }
     const pageKey = /^[A-Za-z0-9_-]{1,32}$/.test(studentId)
       ? extraKeys.find(key => rest.startsWith(`${key}__`))
@@ -2061,8 +2068,9 @@ function addToBatchPlan(files) {
 function describeTarget(item) {
   if (item.kind === 'music') return `${item.studentId} 的音乐 → music/${item.name}`;
   if (item.kind === 'extra') return `${item.studentId} 的附加图片（${item.pageKey}）→ images/extras/${item.studentId}/${item.pageKey}/${item.name}`;
+  if (item.dir === 'default') return `默认套共享图 → images/default/${item.name}`;
   if (item.dir) return `${item.dir} 的专属图 → images/${item.dir}/${item.name}`;
-  return `共享图 → images/${item.name}`;
+  return `默认套图 → images/default/${item.name}`;
 }
 
 const BATCH_STATUS = {
@@ -2128,7 +2136,7 @@ $('#batchUploadBtn').addEventListener('click', async () => {
       if (purgeMusic) parts.push(`删除成员音乐 ${preview.music.files} 个文件`);
       parts.push(`随后上传 ${ready.length} 个文件${overwrite ? '（同名直接覆盖）' : ''}`);
       const ok = await confirmDialog(
-        `将先清空：${parts.join('；')}。共享背景图、装饰图、字体不会被删除；文件删除不可撤销。继续吗？`,
+        `将先清空：${parts.join('；')}。default 套、装饰图、字体不会被删除；文件删除不可撤销。继续吗？`,
         { title: '清空并上传', confirmText: '继续', danger: true }
       );
       if (!ok) return;
@@ -4630,7 +4638,7 @@ async function refreshAfterPages() {
   $('#archiveSeason').value = state.reportSeason;
   const memberKeys = memberPageKeyList();
     const storyKeys = storyPageKeyList();
-    $('#batchKeys').textContent = `成员页：${memberKeys.join('、')}${storyKeys.length ? `；统一页（仅共享）：${storyKeys.join('、')}` : ''}`;
+    $('#batchKeys').textContent = `成员页：${memberKeys.join('、')}${storyKeys.length ? `；统一页（仅默认套/共享）：${storyKeys.join('、')}` : ''}`;
   if (!(state.meta.pageKeys || []).includes(state.layoutPageKey)) {
     state.layoutPageKey = (state.meta.pageKeys || [])[0] || '';
     state.layoutSelectedId = '';
@@ -4686,7 +4694,7 @@ async function renamePage(page) {
   if (!key || key === page.key) return;
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(key)) return alertDialog('key 只能包含字母、数字、下划线和短横线（1–40 位）');
   if (!await confirmDialog(
-    `改为 ${key} 会同时搬迁共享图、成员图、附加图片目录和主题排版里的旧 key；旧文件名和链接会失效。继续吗？`,
+    `改为 ${key} 会同时搬迁 default 套、各背景套、成员目录、附加图片目录和主题排版里的旧 key；旧文件名和链接会失效。继续吗？`,
     { title: '修改页面 key', confirmText: '继续改 key', danger: true }
   )) return;
   try {

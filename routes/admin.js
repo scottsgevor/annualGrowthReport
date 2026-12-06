@@ -1026,7 +1026,7 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     const dirUsage = {};
     const musicUsage = {};
     for (const student of students) {
-      const dir = student.bg_dir || student.student_id;
+      const dir = student.bg_dir || 'default';
       if (!dirUsage[dir]) dirUsage[dir] = [];
       dirUsage[dir].push({ studentId: student.student_id, name: student.name, via: student.bg_dir ? 'explicit' : 'default' });
 
@@ -1055,7 +1055,7 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       storyPageKeys: enabled.filter(page => page.type === 'story' || page.type === 'timeline').map(page => page.key),
       pages: enabled,
       images: {
-        shared: media.listEntries('image', null),
+        shared: media.listEntries('image', 'default'),
         dirs,
       },
       music: media.listEntries('music', null).map(file => ({ ...file, usedBy: musicUsage[file.name] || [] })),
@@ -1068,11 +1068,12 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     const studentIds = new Set();
     for (const student of students) {
       studentIds.add(student.student_id);
-      if (!student.bg_dir) continue;
-      if (!usage.has(student.bg_dir)) usage.set(student.bg_dir, []);
-      usage.get(student.bg_dir).push({ studentId: student.student_id, name: student.name });
+      const dir = student.bg_dir || 'default';
+      if (!usage.has(dir)) usage.set(dir, []);
+      usage.get(dir).push({ studentId: student.student_id, name: student.name });
     }
     const enabled = pages.enabledPages(db);
+    const allPageKeys = enabled.map(page => page.key);
     const memberPageKeys = enabled.filter(page => page.type !== 'story' && page.type !== 'timeline').map(page => page.key);
     const storyPageKeys = enabled.filter(page => page.type === 'story' || page.type === 'timeline').map(page => page.key);
     const sets = [];
@@ -1087,10 +1088,11 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
         const info = {
           name: entry.name,
           slots: keys.sort((a, b) => a.localeCompare(b)),
-          coversEnabled: memberPageKeys.filter(key => keys.includes(key)).length,
-          enabledTotal: memberPageKeys.length,
-          missing: memberPageKeys.filter(key => !keys.includes(key)),
+          coversEnabled: allPageKeys.filter(key => keys.includes(key)).length,
+          enabledTotal: allPageKeys.length,
+          missing: allPageKeys.filter(key => !keys.includes(key)),
           usedBy: usage.get(entry.name) || [],
+          isDefault: entry.name === 'default',
         };
         // 纯学号目录归为成员目录；显式被 bg_dir 指向的目录按背景套展示
         if (studentIds.has(entry.name) && !usage.has(entry.name)) memberDirs.push(info);
@@ -1105,6 +1107,7 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     res.json({
       sets,
       memberDirs,
+      allPageKeys,
       memberPageKeys,
       storyPageKeys,
       reserved: [...RESERVED_IMAGE_DIRS],
@@ -1153,12 +1156,6 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       if (!media.isSafeSegment(wanted)) return res.status(400).json({ error: '文件名不合法（不能包含斜杠、.. 等字符）' });
 
       const slot = path.parse(wanted).name;
-      if (kind === 'image' && dir) {
-        const page = pages.getPage(db, slot);
-        if (page && (page.type === 'story' || page.type === 'timeline')) {
-          return res.status(400).json({ error: '统一页只支持共享背景图，不能上传成员专属图' });
-        }
-      }
       if (kind === 'font') {
         if (!FONT_SLOTS.includes(slot)) return res.status(400).json({ error: '字体槽位只能是 display 或 body' });
         if (!media.isWoffBuffer(req.body)) return res.status(400).json({ error: '不是有效的 woff/woff2 字体文件' });
@@ -1252,6 +1249,9 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     const name = String(req.query.name || '').trim();
     if (kind !== 'image' && dir) {
       return res.status(400).json({ error: kind === 'music' ? '背景音乐不支持子目录' : kind === 'font' ? '字体不支持子目录' : '装饰图不支持子目录' });
+    }
+    if (kind === 'image' && dir === 'default') {
+      return res.status(400).json({ error: '默认套不可删除' });
     }
     if (!media.isSafeSegment(name)) return res.status(400).json({ error: '文件名不合法（不能包含斜杠、.. 等字符）' });
     if (kind === 'font' && !FONT_SLOTS.includes(path.parse(name).name)) {
