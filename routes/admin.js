@@ -1139,6 +1139,9 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       if (kind !== 'image' && dir) {
         return res.status(400).json({ error: kind === 'music' ? '背景音乐不支持子目录' : kind === 'font' ? '字体不支持子目录' : '装饰图不支持子目录' });
       }
+      if (kind === 'image' && !dir) {
+        return res.status(400).json({ error: '请选择目标背景套或成员目录' });
+      }
       if (kind === 'image' && dir) {
         if (RESERVED_IMAGE_DIRS.has(dir)) {
           return res.status(400).json({ error: '系统保留目录，不能作为背景套' });
