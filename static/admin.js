@@ -630,14 +630,17 @@ $('#batchEditBtn').addEventListener('click', () => {
 
 $('#batchCancel').addEventListener('click', () => { $('#batchOverlay').hidden = true; });
 
-// 入会日期给出示例格式，其它字段说明「留空=清空」
+// 入会日期给出示例格式，活动日期为自由文本，其它字段说明「留空=清空」
 function syncBatchValueInput() {
   const field = $('#batchField').value;
-  const isDate = field === 'joinDate' || field === 'activity1Date' || field === 'activity2Date';
+  const isJoinDate = field === 'joinDate';
+  const isActivityDate = field === 'activity1Date' || field === 'activity2Date';
   const isActivities = field === 'activities';
-  $('#batchValue').placeholder = isDate
-    ? '2024-09-01，可填多个用、分隔'
-    : isActivities ? '留空 = 按每人自己的活动回忆生成' : '留空表示清空该字段';
+  $('#batchValue').placeholder = isJoinDate
+    ? '2024-09-01'
+    : isActivityDate
+      ? '自由填写，如 2026-10、10月-11月'
+      : isActivities ? '留空 = 按每人自己的活动回忆生成' : '留空表示清空该字段';
   $('#batchFieldHint').hidden = !isActivities;
   $('#batchAutoActivitiesRow').hidden = !isActivities;
   if (isActivities) {
