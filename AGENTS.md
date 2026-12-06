@@ -50,7 +50,7 @@ admins(username PK, password_hash, created_at, password_changed_at, last_login_a
 - **动态页面**：`index.html` 只有空 `.swiper-wrapper`；`buildSlides(pages, data)` 按 `type/config` 生成模板（封面/数字/活动列表/回忆/伙伴/关键词/寄语/统一文案/活动一览）；重新登录先 `swiper.destroy(true,false)` 再建；结尾按钮是静态节点 `#endingActions`，移到最后 slide；`data-bg` 用页面 key。
 - **关键词页**：复用 `01-cover`（保留封面照片/背景），type `keyword`；姓名/部门拼接 `filter(Boolean).join(' · ')`，部门空不留孤立圆点。
 - **活动一览两页**：type `timeline`，key `02-timeline-1`/`03-timeline-2`，统一页；390×844 舞台 + 标题/正文 + SVG 曲线/左右交替节点（日期+名称+照片，缺图占位），按 `part` 分页，曲线跨页接续；有 layout 时默认舞台隐藏，改由 `type:'timeline'` 元素渲染（见 §9）。
-- **部长寄语**：主标题「部长寄语」+ 副标题「有些话想对你说」+ 正文 + 右对齐 `——{{ministerSignature}}`；署名空时隐藏整行（排版中仅含 `——{{ministerSignature}}` 的元素置空）。
+- **部长寄语**：主标题「部长寄语」+ 副标题「有些话想对你说」+ 正文；独立署名行已下线，落款写进寄语正文（`部长署名` 字段保留但报告不渲染）。
 - **附加图片**：`extras[pageKey]` 按文件名排序；排版用 `extra` 槽位嵌入，未引用的底部兜底画廊（≤6 张），不生成单独照片页。
 - **照片展示动画**：`playPage` → `playPhotoShowcase`：布局图片、兜底画廊与开启 `photoAnimate` 的时间轴照片框从中心放大到约 86% 屏宽、停 1.5 秒缩回；之后点击放大到画面中央（绘图层置顶）、再点缩回；时间轴照片框默认不参与展示动画但可点击放大（`photoZoom` 关时 `pointer-events:none`）；回缩结束前必须保留 `.timeline-node.is-photo-active`/`is-photo-layer-active`（否则 z-index 提前掉回），`releasePhotoLayer` 在无其他放大时释放；`prefers-reduced-motion` 跳过展示动画、保留点击放大。
 - **翻页与动画**：Swiper 垂直、`speed:800`、mousewheel、可点分页，`slideChangeTransitionStart` 触发动画；入场动画自实现：`data-animate` + `data-delay/data-duration`，重挂 `animate__animated` 并 `void offsetWidth` 重播；数字滚动 `data-count` 用 rAF（整数 0 位、REAL 1 位，空值破折号）；数据填充 `data-field` 用 `textContent`，寄语 `pre-wrap`。
@@ -128,12 +128,12 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 - **上传安全**：扩展名+文件名白名单、`path.resolve` 前缀断言、临时文件 rename；同名默认 409，`overwrite=1` 覆盖；同基名高优先级格式遮蔽并在响应 `shadows` 指出；资源 URL 带 `?v=<mtime>-<size>`。
 - **字体**：预设 5 款 OFL 子集字 + 字体库（`static/fonts/custom/` + `index.json`，8MB/个，独立条目可分别选用，删除只影响引用主题）；`fonts/custom/` 不入库；旧 `'custom'` 两槽位仅读兼容；细节见 `docs/开发参考.md`。
 - **会话**：管理员/成员独立 cookie（`report.admin.sid`/`report.sid`），登录退出互不影响；预览规则见 §4。
-- **部长署名字段**：中文表头「部长署名」须同步 `HEADERS`/`FIELD_LABELS`/`RECORD_FIELDS`/`UPSERT_SQL`/`DB_COLUMN_HEADERS`/`db.js` 补列/管理端 DTO 与表单；导入按列存在与否判断 provided（旧 20 列继承、20 列空值清空）；页 15 与排版用 `{{ministerSignature}}`，空则不显示。
+- **部长署名字段**：中文表头「部长署名」须同步 `HEADERS`/`FIELD_LABELS`/`RECORD_FIELDS`/`UPSERT_SQL`/`DB_COLUMN_HEADERS`/`db.js` 补列/管理端 DTO 与表单；导入按列存在与否判断 provided（旧 20 列继承、20 列空值清空）；字段保留但报告不再单独渲染，`{{ministerSignature}}` 已从排版占位符移除，落款写进「部长寄语」正文；`layout_message_signature_v1` 清理旧主题的独立署名元素。
 - **关键词依据已移除**：`students.keyword_reason` 列保留但不再读写（`HEADERS` 20 列，UPSERT/导入导出/DTO/排版均无该字段）；`layout_keyword_reason_v1` 已清理主题排版中的 `{{keywordReason}}` 元素，不要重新引入。
 - **TLS/证书**：443 依赖 `certbot/conf/live/clab.foliagepeer.cn/`，缺证书 nginx 起不来，换机先签发；两套 cookie `secure` 默认 true（依赖 `trust proxy` + `X-Forwarded-Proto`），纯 HTTP 调试用 `COOKIE_SECURE=false`；`clearCookie` 带同样属性。
 - **撤销**：`lib/undo-buffer.js` 内存快照，15 分钟/20 条，重启清空；媒体文件删除不可撤销。
 - **页面注册表**：`pages` 表唯一来源（`lib/pages.js`）；修订 16 页 = 关键词开篇（`01-cover`，keyword）+ 时间轴两页（`02-timeline-1`/`03-timeline-2`）+ 志愿时长 + 8 story + memory/partners/message；story/timeline 为统一页，背景用当前背景套（bg_dir 或 default）的图，不收附加图；timeline 支持排版。`/meta`/`/media`/`/api/report`/排版下拉都从注册表取；key 即背景槽位名；`rename` 搬迁素材/主题 key 并改写 `hidden_pages`；`DELETE` 清理隐藏引用；旧 key 经 `BACKGROUND_ALIASES` 回退（成员旧 key 优先，成员有新 key 以新 key 为准）；story 可进 layout，`extra` 忽略。
-- **13 页默认排版（`layout_mock_v1`）**：story 页统一 `x:40/w:310/align:left`（大标题 24、副标题 14、正文 14/1.9、页脚 12）；`03-hours`/`11-partners` 单位独立成行（`t-unit`，数字 `unit` 为空）；memory 两照片槽位 150×122；`15-message` 无副标题，署名文本须恰为 `——{{ministerSignature}}`。迁移只覆盖这 13 页，`01-cover` 与两页 timeline 不动。
+- **13 页默认排版（`layout_mock_v1`）**：story 页统一 `x:40/w:310/align:left`（大标题 24、副标题 14、正文 14/1.9、页脚 12）；`03-hours`/`11-partners` 单位独立成行（`t-unit`，数字 `unit` 为空）；memory 两照片槽位 150×122；`15-message` 无副标题、无独立署名行（落款写进寄语正文）。迁移只覆盖这 13 页，`01-cover` 与两页 timeline 不动。
 - **成员隐藏页面**：`parseHiddenPages` 唯一解析入口（只保留注册表存在的 key）；短编号仅在唯一匹配时可用，`02`/`03` 有同号页时导入直接报错（已存短编号读取时按同号页展开）；`UPSERT_SQL`/`RECORD_FIELDS`/`DB_COLUMN_HEADERS` 三处同步，否则编辑/撤销/归档恢复丢设置；`buildReport` 过滤为空回退全部启用页；管理端 strict 校验至少留一页可见。
 - **照片即背景**：关键词照片、回忆照片、伙伴/寄语合照都走当前背景套目录（`<bg_dir 或 default>/<key>.jpg`），非 DB 字段；排版 image 元素只用于 `/images/decor/`。
 - **附加图片**：存 `static/images/extras/<学号>/<pageKey>/`，不写库；按启用 key 扫描；排版 `extra` + `slot`（1 起）；未引用走底部画廊；统一页忽略；文件名即顺序；删页面/成员不清理磁盘。
@@ -147,7 +147,7 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 
 ## 9. 页面排版
 
-主题 `layout: {[pageKey]: {elements: []}}`；坐标/字号按 **390×844 设计稿像素**，渲染按视口等比缩放，背景由页面 cover 铺满。元素：`text`（占位符如 `{{name}}`/`{{reportTerm}}`/`{{story...}}`/`{{ministerSignature}}`，完整列表见 `docs/开发参考.md`）、`image`（仅 `/images/decor/`）、`extra`（`slot` 1–12 取附加图）、`timeline`（活动页曲线/节点/照片，仅活动一览页默认模板包含）。
+主题 `layout: {[pageKey]: {elements: []}}`；坐标/字号按 **390×844 设计稿像素**，渲染按视口等比缩放，背景由页面 cover 铺满。元素：`text`（占位符如 `{{name}}`/`{{reportTerm}}`/`{{story...}}`，完整列表见 `docs/开发参考.md`）、`image`（仅 `/images/decor/`）、`extra`（`slot` 1–12 取附加图）、`timeline`（活动页曲线/节点/照片，仅活动一览页默认模板包含）。
 
 - **渲染**：有 layout 的页隐藏 `.page-inner` 默认文字、只留结尾按钮，`renderLayout` 生成 `.layout-canvas` 并解析 `extra`；无 layout 走原版式，未引用附加图走底部兜底画廊；`playPage` 重播入场动画；`prefers-reduced-motion` 关闭。
 - **编辑**：外观页「页面排版」可视化编辑（拖动/缩放/属性/补齐图片槽位/恢复默认），timeline 在画布真实渲染；字段、默认样式与校验见 `docs/开发参考.md`。

@@ -920,14 +920,6 @@ body {
 }
 .page-message .message-title { margin: 0 0 22px; font-size: 30px; }
 
-.message-signature {
-  margin: 22px 0 0;
-  font-family: var(--font-body);
-  font-size: 13px;
-  text-align: right;
-  color: var(--text-dim);
-}
-
 /* 活动一览：390×844 舞台，曲线画布在标题/正文下方 */
 .timeline-stage {
   position: absolute;

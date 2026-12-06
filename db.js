@@ -120,5 +120,7 @@ require('./lib/layout-migrate').migrateRevisedLayouts(db);
 require('./lib/layout-migrate').migrateKeywordReasonLayouts(db);
 // 按阶段性排版方案调整 13 页默认排版（封面与 timeline 两页不动）
 require('./lib/layout-migrate').migrateMockLayouts(db);
+// 独立部长署名行下线（落款并入寄语正文）
+require('./lib/layout-migrate').migrateMessageSignatureLayouts(db);
 
 module.exports = db;

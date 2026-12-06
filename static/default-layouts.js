@@ -92,7 +92,6 @@
       return [
         line('t-kicker', 121, '部长寄语', { x: 40, w: 310, align: 'left', font: 'display', size: 24, weight: 700, lineHeight: 1.25, opacity: 1 }),
         line('t-message', 202, '{{message}}', { x: 40, w: 310, align: 'left', size: 15, lineHeight: 1.9, opacity: 0.9 }),
-        line('t-signature', 660, '——{{ministerSignature}}', { x: 40, w: 310, align: 'right', size: 13, opacity: 0.7 }),
       ];
     }
     if (type === 'timeline') {

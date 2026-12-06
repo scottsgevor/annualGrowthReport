@@ -38,7 +38,7 @@ const PLACEHOLDER_KEYS = [
   'reportYear', 'reportTerm', 'activities', 'activity1Name', 'activity1Date', 'activity1Work',
   'activity2Name', 'activity2Date', 'activity2Work', 'partnerCount', 'partnerLine', 'partnerCaption',
   'keyword', 'storyKicker', 'storyTitle', 'storyDate', 'storyBody', 'storyFooter',
-  'defaultJoinDate', 'joinDate', 'ministerSignature',
+  'defaultJoinDate', 'joinDate',
 ];
 const NUMERIC_PLACEHOLDERS = new Set(['joinDays', 'volunteerHours', 'activityCount', 'partnerCount']);
 const PAGE_TYPES = new Set(['cover', 'stat', 'activities', 'memory', 'partners', 'keyword', 'message', 'story', 'timeline']);
@@ -424,7 +424,6 @@ function pageTemplate(page) {
       <p class="line message-kicker" data-animate="fadeIn">部长寄语</p>
       <h2 class="huge message-title" data-animate="fadeInUp" data-delay="120ms">有些话想对你说</h2>
       <p class="message" data-animate="fadeInUp" data-delay="240ms" data-field="message"></p>
-      <p class="message-signature" data-signature-row data-animate="fadeInUp" data-delay="420ms">——<span data-field="ministerSignature"></span></p>
     `;
   }
 
@@ -751,10 +750,6 @@ function renderReport(data) {
     const dot = node.querySelector('.keyword-dot');
     if (dot && (!name || !dept || !name.textContent.trim() || !dept.textContent.trim())) dot.hidden = true;
   });
-  document.querySelectorAll('[data-signature-row]').forEach((node) => {
-    const signature = node.querySelector('[data-field="ministerSignature"]');
-    node.hidden = !signature || !signature.textContent.trim();
-  });
 }
 
 // 后端只返回确实存在的图片地址，这里不用再试探
@@ -929,8 +924,8 @@ function substituteLayoutText(text, data) {
   if (/^\s*\{\{\s*name\s*\}\}\s*·\s*\{\{\s*department\s*\}\}\s*$/.test(raw)) {
     return [data && data.name, data && data.department].filter(Boolean).join(' · ');
   }
-  // 署名行：署名为空时整行不渲染，避免只剩「——」
-  if (/^\s*——\s*\{\{\s*ministerSignature\s*\}\}\s*$/.test(raw) && !(data && data.ministerSignature)) return '';
+  // 旧的独立署名行已下线（落款并入寄语正文），历史排版里的该行不再渲染
+  if (/^\s*——\s*\{\{\s*ministerSignature\s*\}\}\s*$/.test(raw)) return '';
   const result = raw.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, key) => {
     if (!PLACEHOLDER_KEYS.includes(key)) return '';
     const value = key === 'defaultJoinDate'

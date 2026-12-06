@@ -3485,7 +3485,7 @@ const LAYOUT_PLACEHOLDERS = [
   'reportYear', 'reportTerm', 'activities', 'activity1Name', 'activity1Date', 'activity1Work',
   'activity2Name', 'activity2Date', 'activity2Work', 'partnerCount', 'partnerLine', 'partnerCaption',
   'keyword', 'storyKicker', 'storyTitle', 'storyDate', 'storyBody', 'storyFooter',
-  'defaultJoinDate', 'joinDate', 'ministerSignature',
+  'defaultJoinDate', 'joinDate',
 ];
 const LAYOUT_NUMERIC = new Set(['joinDays', 'volunteerHours', 'activityCount', 'partnerCount']);
 const LAYOUT_FALLBACK_SAMPLE = {
@@ -3495,7 +3495,6 @@ const LAYOUT_FALLBACK_SAMPLE = {
   activity2Name: '支教', activity2Date: '2026-07-15', activity2Work: '课程设计',
   partnerCount: 12, partnerLine: '这一学期，你与 12 位伙伴并肩同行。', partnerCaption: '这一学期，你与伙伴并肩同行。',
   keyword: '现场定心丸', message: '愿你保持热爱，继续向前。',
-  ministerSignature: '学术实践部部长 张三',
   reportYear: String(new Date().getFullYear()), reportTerm: '2026 年秋季学期',
 };
 // 成员数据为空时的兜底，与成员端默认版式保持一致
@@ -3618,7 +3617,7 @@ function layoutSubstitute(text, sample) {
   if (/^\s*\{\{\s*name\s*\}\}\s*·\s*\{\{\s*department\s*\}\}\s*$/.test(raw)) {
     return [sample && sample.name, sample && sample.department].filter(Boolean).join(' · ');
   }
-  if (/^\s*——\s*\{\{\s*ministerSignature\s*\}\}\s*$/.test(raw) && !(sample && sample.ministerSignature)) return '';
+  if (/^\s*——\s*\{\{\s*ministerSignature\s*\}\}\s*$/.test(raw)) return '';
   return raw.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, key) => {
     if (!LAYOUT_PLACEHOLDERS.includes(key)) return '';
     const value = key === 'defaultJoinDate'
