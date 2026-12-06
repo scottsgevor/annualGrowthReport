@@ -202,7 +202,7 @@
     <section id="tab-archives" class="tab-panel" hidden>
       <div class="card editor">
         <h2>归档当前数据</h2>
-        <p class="muted">把当前<strong>名单、成员照片（含附加图片）、成员音乐、活动总览（活动列表与照片）</strong>打包成 zip。默认套（<code>images/default/</code>）、其他背景套、装饰图、字体、主题与页面配置不会进入归档。</p>
+        <p class="muted">把当前<strong>名单、成员照片（含附加图片）、成员音乐、活动总览（活动列表与照片）、主题（含排版）、页面注册表、站点设置、共享素材（默认背景套 / 装饰图 / 上传字体）</strong>打包成 zip（v2）。管理员账号、未指派的成员背景套不进入归档。</p>
         <div class="toolbar">
           <label class="field-label" for="archiveYear">年份</label>
           <input id="archiveYear" class="field select-narrow" type="number" min="2000" max="2100" step="1">
@@ -241,6 +241,10 @@
           <label class="check-all"><input id="restorePhotos" type="checkbox" checked> 照片（清空成员照片后写入）</label>
           <label class="check-all"><input id="restoreMusic" type="checkbox" checked> 音乐（清空成员音乐后写入）</label>
           <label class="check-all" id="restoreTimelineLabel"><input id="restoreTimeline" type="checkbox" checked> 活动总览（活动列表与照片）</label>
+          <label class="check-all" id="restoreThemesLabel"><input id="restoreThemes" type="checkbox" checked> 主题（含排版，会清空现有主题）</label>
+          <label class="check-all" id="restorePagesLabel"><input id="restorePages" type="checkbox" checked> 页面注册表（会清空现有页面）</label>
+          <label class="check-all" id="restoreSettingsLabel"><input id="restoreSettings" type="checkbox" checked> 站点设置（学期 / 登录页 / 默认入会日）</label>
+          <label class="check-all" id="restoreSharedLabel"><input id="restoreShared" type="checkbox" checked> 共享素材（默认背景套 / 装饰图 / 字体）</label>
           <label class="check-all"><input id="restoreSetYear" type="checkbox" checked> 同时把学期设为归档学期</label>
           <label class="check-all" id="restoreKeepLabel"><input id="restoreKeep" type="checkbox" checked> 同时保存为正式快照</label>
         </div>

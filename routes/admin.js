@@ -1398,6 +1398,10 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       photos: Boolean(body.photos),
       music: Boolean(body.music),
       timeline: Boolean(body.timeline),
+      themes: Boolean(body.themes),
+      pages: Boolean(body.pages),
+      settings: Boolean(body.settings),
+      shared: Boolean(body.shared),
     };
     const setReportTerm = Boolean(body.setReportTerm);
     const keep = Boolean(body.keep);
@@ -1406,8 +1410,9 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     let uploaded = null;
 
     try {
-      if (!categories.roster && !categories.photos && !categories.music && !categories.timeline) {
-        return res.status(400).json({ error: '至少选择名单、照片、音乐、活动总览中的一类' });
+      if (!categories.roster && !categories.photos && !categories.music && !categories.timeline
+        && !categories.themes && !categories.pages && !categories.settings && !categories.shared) {
+        return res.status(400).json({ error: '至少选择名单、照片、音乐、活动总览、主题、页面、设置、共享素材中的一类' });
       }
       if (token) {
         uploaded = archives.peekUpload(token, {

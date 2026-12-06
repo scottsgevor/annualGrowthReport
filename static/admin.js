@@ -2371,10 +2371,24 @@ function renderArchives() {
   }
   for (const item of state.archives) {
     const counts = item.counts || {};
+    const version = Number(item.version) || 1;
     const row = el('div', 'row');
     const main = el('div', 'row-main');
-    main.append(el('strong', null, item.reportTerm || `${item.year} 年`));
-    main.append(el('span', 'muted', `${counts.students || 0} 人 · 照片 ${counts.imageFiles || 0} 张 + 附加 ${counts.extraFiles || 0} 张 · 音乐 ${counts.musicFiles || 0} 首 · 活动 ${counts.activities || 0} 场 / ${counts.activityFiles || 0} 张 · ${formatBytes(item.size)}`));
+    main.append(el('strong', null, `${item.reportTerm || `${item.year} 年`} · v${version}`));
+    const sharedFiles = (counts.defaultSetFiles || 0) + (counts.decorFiles || 0) + (counts.fontFiles || 0);
+    const detail = [
+      `${counts.students || 0} 人`,
+      `照片 ${counts.imageFiles || 0} 张 + 附加 ${counts.extraFiles || 0} 张`,
+      `音乐 ${counts.musicFiles || 0} 首`,
+      `活动 ${counts.activities || 0} 场 / ${counts.activityFiles || 0} 张`,
+    ];
+    if (version >= 2) {
+      detail.push(`主题 ${counts.themes || 0} / 页面 ${counts.pages || 0} / 共享素材 ${sharedFiles} 个`);
+    } else {
+      detail.push('不含主题/页面/设置/共享素材');
+    }
+    detail.push(formatBytes(item.size));
+    main.append(el('span', 'muted', detail.join(' · ')));
     main.append(el('span', 'muted', `生成于 ${item.createdAt ? new Date(item.createdAt).toLocaleString('zh-CN') : '—'}`));
     const actions = el('div', 'row-actions');
     const download = el('a', 'ghost', '下载');
@@ -2484,8 +2498,14 @@ function renderRestoreBox() {
   const photos = current.photos || {};
   const music = current.music || {};
   const activityPhotos = current.activityPhotos || {};
+  const version = Number(incoming.version) || 1;
+  const v2 = version >= 2 && Boolean(incoming.hasSiteConfig);
+  const archiveTerm = preview.source ? preview.source.reportTerm || `${preview.source.year} 年` : '';
+  const sharedFiles = (incoming.defaultSetFiles || 0) + (incoming.decorFiles || 0) + (incoming.fontFiles || 0);
   $('#restoreCard').hidden = false;
-  $('#restoreSummary').textContent = `归档 ${preview.source ? preview.source.reportTerm || `${preview.source.year} 年` : ''}：${incoming.students || 0} 人 · 照片 ${(incoming.imageFiles || 0) + (incoming.extraFiles || 0)} 个 · 音乐 ${incoming.musicFiles || 0} 个 · 活动 ${incoming.activities || 0} 场（${incoming.activityFiles || 0} 张照片）；当前 ${current.students || 0} 人 · 照片 ${photos.files || 0} 个 · 音乐 ${music.files || 0} 个 · 活动 ${current.activities || 0} 场（${activityPhotos.files || 0} 张照片）。`;
+  $('#restoreSummary').textContent = v2
+    ? `归档 v2 ${archiveTerm}：${incoming.students || 0} 人 · 照片 ${(incoming.imageFiles || 0) + (incoming.extraFiles || 0)} 个 · 音乐 ${incoming.musicFiles || 0} 个 · 活动 ${incoming.activities || 0} 场（${incoming.activityFiles || 0} 张照片）· 主题 ${incoming.themes || 0} 个 / 页面 ${incoming.pages || 0} 个 / 共享素材 ${sharedFiles} 个；当前 ${current.students || 0} 人 · ${current.themes || 0} 个主题 / ${current.pages || 0} 个页面 · 照片 ${photos.files || 0} 个 · 音乐 ${music.files || 0} 个 · 活动 ${current.activities || 0} 场（${activityPhotos.files || 0} 张照片）。`
+    : `归档 v1 ${archiveTerm}：${incoming.students || 0} 人 · 照片 ${(incoming.imageFiles || 0) + (incoming.extraFiles || 0)} 个 · 音乐 ${incoming.musicFiles || 0} 个 · 活动 ${incoming.activities || 0} 场（${incoming.activityFiles || 0} 张照片）；当前 ${current.students || 0} 人 · 照片 ${photos.files || 0} 个 · 音乐 ${music.files || 0} 个 · 活动 ${current.activities || 0} 场（${activityPhotos.files || 0} 张照片）。v1 包不含主题、页面、设置与共享素材。`;
   const warnings = preview.warnings || [];
   $('#restoreWarnings').textContent = warnings.join('；');
   $('#restoreWarnings').hidden = warnings.length === 0;
@@ -2499,6 +2519,14 @@ function renderRestoreBox() {
   if (timelineInput) {
     timelineInput.disabled = !timelineSupported;
     timelineInput.checked = timelineSupported;
+  }
+  for (const id of ['restoreThemes', 'restorePages', 'restoreSettings', 'restoreShared']) {
+    const input = $(`#${id}`);
+    if (!input) continue;
+    input.disabled = !v2;
+    input.checked = v2;
+    const label = input.closest('label');
+    if (label) label.title = v2 ? '' : 'v1 归档包不含主题、页面、设置与共享素材';
   }
   $('#restoreSetYear').checked = true;
   $('#restoreMessage').hidden = true;
@@ -2519,14 +2547,23 @@ async function cancelRestore() {
 async function confirmRestore() {
   const restore = state.restore;
   if (!restore) return;
-  const categories = {
-    roster: $('#restoreRoster').checked,
-    photos: $('#restorePhotos').checked,
-    music: $('#restoreMusic').checked,
-    timeline: Boolean($('#restoreTimeline') && $('#restoreTimeline').checked && !$('#restoreTimeline').disabled),
+  const readToggle = (id) => {
+    const input = $(`#${id}`);
+    return Boolean(input && input.checked && !input.disabled);
   };
-  if (!categories.roster && !categories.photos && !categories.music && !categories.timeline) {
-    return alertDialog('至少选择名单、照片、音乐、活动总览中的一类');
+  const categories = {
+    roster: readToggle('restoreRoster'),
+    photos: readToggle('restorePhotos'),
+    music: readToggle('restoreMusic'),
+    timeline: readToggle('restoreTimeline'),
+    themes: readToggle('restoreThemes'),
+    pages: readToggle('restorePages'),
+    settings: readToggle('restoreSettings'),
+    shared: readToggle('restoreShared'),
+  };
+  if (!categories.roster && !categories.photos && !categories.music && !categories.timeline
+    && !categories.themes && !categories.pages && !categories.settings && !categories.shared) {
+    return alertDialog('至少选择名单、照片、音乐、活动总览、主题、页面、设置、共享素材中的一类');
   }
   const setReportTerm = $('#restoreSetYear').checked;
   const keep = restore.type === 'upload' && $('#restoreKeep').checked;
@@ -2541,6 +2578,12 @@ async function confirmRestore() {
   if (categories.music) parts.push(`清空当前 ${((current.music || {}).files) || 0} 首成员音乐并写入 ${incoming.musicFiles || 0} 首`);
   if (categories.timeline) {
     parts.push(`清空当前 ${current.activities || 0} 场活动与 ${((current.activityPhotos || {}).files) || 0} 张活动照片，写入 ${incoming.activities || 0} 场与 ${incoming.activityFiles || 0} 张`);
+  }
+  if (categories.themes) parts.push(`清空当前 ${current.themes || 0} 个主题并写入 ${incoming.themes || 0} 个`);
+  if (categories.pages) parts.push(`清空当前 ${current.pages || 0} 个页面并写入 ${incoming.pages || 0} 个（成员隐藏页设置会自动适配）`);
+  if (categories.settings) parts.push('覆盖学期 / 登录页 / 默认入会日等站点设置（迁移标记保持不动）');
+  if (categories.shared) {
+    parts.push(`替换默认背景套 ${incoming.defaultSetFiles || 0} 张、装饰图 ${incoming.decorFiles || 0} 张与字体 ${incoming.fontFiles || 0} 个`);
   }
   if (setReportTerm) parts.push(`把学期改为 ${preview.source ? preview.source.reportTerm : ''}`);
 
@@ -2580,19 +2623,30 @@ async function confirmRestore() {
     const photos = result.categories.photos || {};
     const music = result.categories.music || {};
     const timelineCategory = result.categories.timeline || {};
+    const themesCategory = result.categories.themes || {};
+    const pagesCategory = result.categories.pages || {};
+    const settingsCategory = result.categories.settings || {};
+    const sharedCategory = result.categories.shared || {};
     const summary = [
       categories.roster ? `名单 ${roster.inserted || 0} 人` : '',
       categories.photos ? `照片 ${photos.files || 0} 个` : '',
       categories.music ? `音乐 ${music.files || 0} 首` : '',
       categories.timeline ? `活动 ${timelineCategory.activities || 0} 场 / 照片 ${timelineCategory.files || 0} 张` : '',
+      categories.themes ? `主题 ${themesCategory.restored || 0} 个` : '',
+      categories.pages ? `页面 ${pagesCategory.restored || 0} 个` : '',
+      categories.settings ? `设置 ${settingsCategory.keys || 0} 项` : '',
+      categories.shared ? `共享素材 ${(sharedCategory.defaultSetFiles || 0) + (sharedCategory.decorFiles || 0) + (sharedCategory.fontFiles || 0)} 个` : '',
     ].filter(Boolean).join(' · ');
     toast(`恢复完成：${summary}${roster.sessionsRemoved ? `；${roster.sessionsRemoved} 个成员会话已注销` : ''}`);
+    const warnings = result.warnings || [];
+    $('#archiveMessage').textContent = warnings.length > 0 ? `恢复完成，注意：${warnings.join('；')}` : '';
     await loadStudents();
     await loadMedia();
     await loadExtras();
     await loadTimelineActivities();
     await loadArchives();
-    if (result.setReportTerm) {
+    const needsMeta = result.setReportTerm || categories.settings || categories.pages || categories.themes;
+    if (needsMeta) {
       state.meta = await request('/meta');
       state.reportYear = state.meta.reportYear || '';
       state.reportSeason = state.meta.reportSeason || 'fall';
@@ -2600,6 +2654,12 @@ async function confirmRestore() {
       $('#reportSeason').value = state.reportSeason;
       $('#archiveYear').value = state.reportYear;
       $('#archiveSeason').value = state.reportSeason;
+    }
+    if (categories.themes) {
+      try {
+        await loadThemes();
+        await loadThemeFonts();
+      } catch {}
     }
   } catch (error) {
     if (error.status === 401) return showLogin('登录已过期，请重新登录');
