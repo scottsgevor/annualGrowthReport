@@ -2539,6 +2539,7 @@ async function cancelRestore() {
   state.restore = null;
   $('#restoreCard').hidden = true;
   $('#archiveUploadProgress').textContent = '';
+  $('#archiveUploadName').textContent = '';
   if (restore && restore.type === 'upload') {
     try { await request(`/archives/upload/${encodeURIComponent(restore.token)}`, { method: 'DELETE' }); } catch {}
   }
@@ -2676,6 +2677,11 @@ async function confirmRestore() {
 
 $('#createArchiveBtn').addEventListener('click', createArchive);
 $('#refreshArchivesBtn').addEventListener('click', () => loadArchives().catch(showError));
+$('#archiveUploadInput').addEventListener('change', () => {
+  const selected = $('#archiveUploadInput').files && $('#archiveUploadInput').files[0];
+  $('#archiveUploadName').textContent = selected ? selected.name : '';
+  if (selected) $('#archiveUploadProgress').textContent = '';
+});
 $('#uploadArchiveBtn').addEventListener('click', async () => {
   const input = $('#archiveUploadInput');
   const file = input.files && input.files[0];
@@ -2692,6 +2698,7 @@ $('#uploadArchiveBtn').addEventListener('click', async () => {
   } catch (error) {
     if (error.status === 401) return showLogin('登录已过期，请重新登录');
     $('#archiveUploadProgress').textContent = '';
+    $('#archiveUploadName').textContent = '';
     showError(error);
   } finally {
     btn.disabled = false;
