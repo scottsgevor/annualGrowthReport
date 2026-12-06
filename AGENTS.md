@@ -53,7 +53,7 @@ admins(username PK, password_hash, created_at, password_changed_at, last_login_a
 - **附加图片**：`extras[pageKey]` 按文件名排序；排版用 `extra` 槽位嵌入，未引用的底部兜底画廊（≤6 张），不生成单独照片页。
 - **照片展示动画**：`playPage` → `playPhotoShowcase`：布局图片、兜底画廊与开启 `photoAnimate` 的时间轴照片框从中心放大到约 86% 屏宽、停 1.5 秒缩回；之后点击放大到画面中央（绘图层置顶）、再点缩回；时间轴照片框默认不参与展示动画但可点击放大（`photoZoom` 关时 `pointer-events:none`）；回缩结束前必须保留 `.timeline-node.is-photo-active`/`is-photo-layer-active`（否则 z-index 提前掉回），`releasePhotoLayer` 在无其他放大时释放；`prefers-reduced-motion` 跳过展示动画、保留点击放大。
 - **翻页与动画**：Swiper 垂直、`speed:800`、mousewheel、可点分页，`slideChangeTransitionStart` 触发动画；入场动画自实现：`data-animate` + `data-delay/data-duration`，重挂 `animate__animated` 并 `void offsetWidth` 重播；数字滚动 `data-count` 用 rAF（整数 0 位、REAL 1 位，空值破折号）；数据填充 `data-field` 用 `textContent`，寄语 `pre-wrap`。
-- **背景图**：每页独立模糊底图 + 清晰层；清晰层/默认版式/主题排版按 390×844 缩放并整体缩小 4%，四周渐隐，有图自动加暗层；个人页查找 `static/images/<bgDir 或学号>/`→`static/images/`，统一页只用根目录共享图；格式 jpg→jpeg→png→webp；旧 key 经 `media.BACKGROUND_ALIASES` 回退；`images/`、`music/` 不入库。
+- **背景图**：每页独立模糊底图 + 清晰层；清晰层/默认版式/主题排版按 390×844 缩放并整体缩小 4%，四周渐隐，有图自动加暗层；个人页查找 `static/images/<bgDir 或 default>/<key>` → `static/images/default/<key>`；统一页只用当前背景套的图，缺图不回退 default。格式 jpg→jpeg→png→webp；旧 key 经 `media.BACKGROUND_ALIASES` 回退；`images/`、`music/` 不入库。
 - **背景音乐**：右上角圆形开关；登录后尝试自动播放，被拦等用户点；偏好存 `localStorage['report.bgm']`；查找 mp3→m4a→ogg→wav，留空找同学号文件。
 - **主题与字体**：`base`→`#reportScreen` 的 `--accent*`/`--scrim*`，`pages`→slide 内联变量，`motion` 切 `.decor-*-off`（旧 `ambient`→sparks+ring）；后端解析字体 URL 后 FontFace 注册 `ReportDisplay`/`ReportBody`，2 秒超时静默回退；`.huge`/`.number` 用 `--font-display`，`.line`/`.sub`/`.message` 用 `--font-body`。
 - **光效**：`.decor-layer` SVG 音符 + 8 光点；`.entry-ring` 切页光圈（有附加图片的页不建）；`prefers-reduced-motion` 全隐藏。不要加持续动画的大面积光晕层（图层接缝出横向亮带）。
@@ -74,13 +74,13 @@ docker compose exec -T app node scripts/set-admin.js admin --delete
 
 **功能**：成员搜索/编辑/删除；行内设主题、逐人勾选隐藏页；批量操作（编辑字段、批量媒体、应用主题、页面显示、导出、删除），写操作先确认，删除/批量编辑带 10 秒撤销；新增；文本/Excel 导入导出（20 列）；媒体上传指派、按成员按页传附加图片；「外观」页签（基础样式 + 排版，Ctrl+Z/Ctrl+Y 快照 ≤50 步，保存或切主题清空）；「页面」页签（注册表、学期、改 key、登录页文案与样式）；「活动一览」页签（17 场活动增删改/分页/排序、单张与批量照片导入，行内 84px 缩略图 + `act-NN · 第 N 位`、点击看大图；批量按 `act-NN` 或纯序号（按 position）匹配，多格式 jpg→jpeg→png→webp 优选，默认跳过可覆盖）。
 
-**批量媒体**：指派音乐（清空=同学号）、设背景图目录（留空=学号）、同一张图写入每人实际图目录、删除某槽位专属图（回落共享图）；逐人执行并显示进度。
+**批量媒体**：指派音乐（清空=同学号）、设背景图目录（留空=default 套）、同一张图写入每人实际背景套目录、删除某槽位专属图（回落 default 套）；逐人执行并显示进度。
 
-**批量上传命名**：`01-cover.jpg`（共享图）、`2021001-01-cover.jpg`/`2021001_01-cover.jpg`/目录 `2021001/`（成员图）、`2021001__<pageKey>__01.jpg`/目录（附加图）、`2021001.mp3`（音乐）；槽位名即页面 key（旧 `01-opening` 等经 `BACKGROUND_ALIASES` 识别）；无法识别归属/学号不存在/超限上传前拦下，同名默认跳过可覆盖；只放文件不改库。完整规则见 `docs/开发参考.md`。
+**批量上传命名**：`01-cover.jpg`（默认套 `images/default/`）、`2021001-01-cover.jpg`/`2021001_01-cover.jpg`/目录 `2021001/`（成员目录，需把该成员 bg_dir 指向该目录才生效）、`2021001__<pageKey>__01.jpg`/目录（附加图）、`2021001.mp3`（音乐）；槽位名即页面 key（旧 `01-opening` 等经 `BACKGROUND_ALIASES` 识别）；无法识别归属/学号不存在/超限上传前拦下，同名默认跳过可覆盖；只放文件不改库。完整规则见 `docs/开发参考.md`。
 
 **接口**（`/api/admin` 前缀；未登录 `401 {"error":"管理员未登录"}`；Origin 校验见 §8）：`/login` `/logout` `/session` `/meta`；`/pages` `/pages/:key(/move|/rename)` `/settings`；`/timeline/activities(/:id,/move,/photo)`；`/students` `/students/ids` `/students/batch` `/students/batch-delete` `/students/undo` `/students/:id(/report,/photos)`；`/themes` `/themes/:id(/default,/duplicate)` `/themes/fonts`；`/import/(text|xlsx)(/preview)` `/export/xlsx` `/export/template.xlsx`；`/media` `/media/upload` `/media/fonts(/:id)` `/media/purge`；`/archives` `/archives/:key` `/archives/upload(/:token)` `/archives/restore` `/archives/:key/(preview|download)`。方法与字段见 `docs/开发参考.md`。
 
-**学期归档**（`lib/archives.js`，存宿主机 `./archives`，容器 `/app/archives`）：zip 含 `manifest.json`、`roster/*`、`timeline/activities.json`、`media/images|music/...`；只收成员数据与活动总览，不含共享图/decor/字体/主题/页面。恢复先解压 `static/.restore-*`、旧文件移 `static/.trash-*`，名单与活动表单事务清空重写并注销成员会话，失败从 trash 回滚。硬规则：`photos` 排除 `images/activities`；`timeline` 0 张照片也清空活动照片目录；活动 `photo` 只接受纯文件名白名单，旧包（无 activities.json）禁用该类；上传 ≤2GB、解压 ≤6GB、单文件 ≤100MB、条目 ≤5 万；路径穿越/符号链接/zip bomb 校验；create/restore/purge 互斥；nginx `/api/admin/archives/` 放宽 2g 关缓冲；`.restore-*`/`.trash-*` 404。
+**学期归档**（`lib/archives.js`，存宿主机 `./archives`，容器 `/app/archives`）：zip 含 `manifest.json`、`roster/*`、`timeline/activities.json`、`media/images|music/...`；只收成员数据与活动总览，不含 default 套/背景套/decor/字体/主题/页面。恢复先解压 `static/.restore-*`、旧文件移 `static/.trash-*`，名单与活动表单事务清空重写并注销成员会话，失败从 trash 回滚。硬规则：`photos` 排除 `images/activities`；`timeline` 0 张照片也清空活动照片目录；活动 `photo` 只接受纯文件名白名单，旧包（无 activities.json）禁用该类；上传 ≤2GB、解压 ≤6GB、单文件 ≤100MB、条目 ≤5 万；路径穿越/符号链接/zip bomb 校验；create/restore/purge 互斥；nginx `/api/admin/archives/` 放宽 2g 关缓冲；`.restore-*`/`.trash-*` 404。
 
 **交互约定**：成功/信息用右下角轻提示（默认 4.5 秒、带撤销 10 秒，只能点小叉关闭）；错误/校验用页面内对话框；危险操作红色确认按钮；不用原生 `confirm/alert/prompt`。
 
@@ -96,7 +96,7 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 - **主题不受导入影响**：不进字段顺序（防破坏按列粘贴），未提供继承库值，导出再导入不清空。
 - **缺列继承**：旧 11 列按旧映射，缺的新列（含隐藏页面/部长署名）沿用库值；20 列留空才清空（含「部长署名」）；旧 20 列表头缺「部长署名」时该列继承；旧 19 列文本不再兼容（会错位），无表头文本仅旧 11 列兼容，20 列需先加表头（含密码列的旧 20 列需删密码列）。
 - **覆盖式导入**：文本带 `replace`、Excel `?replace=1`，先删全表再写；任何解析/校验错误拒绝提交；注销成员会话；名单部分可 10 秒撤销（`UndoBuffer.removeIds` 先删本次新增行）。
-- 背景图/音乐留空=默认规则（学号目录 / 同学号音频），文件放好即生效，无需重启。
+- 背景图/音乐留空=默认规则（default 套 / 同学号音频），文件放好即生效，无需重启。
 - 测试账号：2021001 张三、2021002 李四、2021003 王五，投放前删除。
 
 ## 7. 部署与运维
@@ -131,15 +131,15 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 - **关键词依据已移除**：`students.keyword_reason` 列保留但不再读写（`HEADERS` 20 列，UPSERT/导入导出/DTO/排版均无该字段）；`layout_keyword_reason_v1` 已清理主题排版中的 `{{keywordReason}}` 元素，不要重新引入。
 - **TLS/证书**：443 依赖 `certbot/conf/live/clab.foliagepeer.cn/`，缺证书 nginx 起不来，换机先签发；两套 cookie `secure` 默认 true（依赖 `trust proxy` + `X-Forwarded-Proto`），纯 HTTP 调试用 `COOKIE_SECURE=false`；`clearCookie` 带同样属性。
 - **撤销**：`lib/undo-buffer.js` 内存快照，15 分钟/20 条，重启清空；媒体文件删除不可撤销。
-- **页面注册表**：`pages` 表唯一来源（`lib/pages.js`）；修订 16 页 = 关键词开篇（`01-cover`，keyword）+ 时间轴两页（`02-timeline-1`/`03-timeline-2`）+ 志愿时长 + 8 story + memory/partners/message；story/timeline 为统一页，只用共享背景、不收成员图/附加图；timeline 支持排版。`/meta`/`/media`/`/api/report`/排版下拉都从注册表取；key 即背景槽位名；`rename` 搬迁素材/主题 key 并改写 `hidden_pages`；`DELETE` 清理隐藏引用；旧 key 经 `BACKGROUND_ALIASES` 回退（成员旧 key 优先，成员有新 key 以新 key 为准）；story 可进 layout，`extra` 忽略。
+- **页面注册表**：`pages` 表唯一来源（`lib/pages.js`）；修订 16 页 = 关键词开篇（`01-cover`，keyword）+ 时间轴两页（`02-timeline-1`/`03-timeline-2`）+ 志愿时长 + 8 story + memory/partners/message；story/timeline 为统一页，背景用当前背景套（bg_dir 或 default）的图，不收附加图；timeline 支持排版。`/meta`/`/media`/`/api/report`/排版下拉都从注册表取；key 即背景槽位名；`rename` 搬迁素材/主题 key 并改写 `hidden_pages`；`DELETE` 清理隐藏引用；旧 key 经 `BACKGROUND_ALIASES` 回退（成员旧 key 优先，成员有新 key 以新 key 为准）；story 可进 layout，`extra` 忽略。
 - **13 页默认排版（`layout_mock_v1`）**：story 页统一 `x:40/w:310/align:left`（大标题 24、副标题 14、正文 14/1.9、页脚 12）；`03-hours`/`11-partners` 单位独立成行（`t-unit`，数字 `unit` 为空）；memory 两照片槽位 150×122；`15-message` 无副标题，署名文本须恰为 `——{{ministerSignature}}`。迁移只覆盖这 13 页，`01-cover` 与两页 timeline 不动。
 - **成员隐藏页面**：`parseHiddenPages` 唯一解析入口（只保留注册表存在的 key）；短编号仅在唯一匹配时可用，`02`/`03` 有同号页时导入直接报错（已存短编号读取时按同号页展开）；`UPSERT_SQL`/`RECORD_FIELDS`/`DB_COLUMN_HEADERS` 三处同步，否则编辑/撤销/归档恢复丢设置；`buildReport` 过滤为空回退全部启用页；管理端 strict 校验至少留一页可见。
-- **照片即背景**：关键词照片、回忆照片、伙伴/寄语合照都走成员图目录 `<key>.jpg`，非 DB 字段；排版 image 元素只用于 `/images/decor/`。
+- **照片即背景**：关键词照片、回忆照片、伙伴/寄语合照都走当前背景套目录（`<bg_dir 或 default>/<key>.jpg`），非 DB 字段；排版 image 元素只用于 `/images/decor/`。
 - **附加图片**：存 `static/images/extras/<学号>/<pageKey>/`，不写库；按启用 key 扫描；排版 `extra` + `slot`（1 起）；未引用走底部画廊；统一页忽略；文件名即顺序；删页面/成员不清理磁盘。
-- **背景套**：`static/images/<套名>/<页面key>.<ext>` 为一套全量背景，`students.bg_dir = <套名>` 即指派；套名禁止与学号及 `extras`/`activities`/`decor` 同名（上传带 `set=1` 时后端校验）；story/timeline 只吃根目录共享图，套内对应槽位不生效；`listMemberMedia(db)` 只收学号/显式 `bg_dir` 目录，未指派背景套不进清空与归档。
+- **背景套**：`static/images/<套名>/<页面key>.<ext>` 为一套全量背景（可含全部 16 页），`students.bg_dir = <套名>` 即指派；`bg_dir` 为空/非法用 `default` 套（**不再回退学号目录**）。套名禁止与学号及 `extras`/`activities`/`decor` 同名（上传带 `set=1` 时后端校验）；个人页缺图回退 `default`，统一页缺图不显示背景；`default` 套不可删除，`listMemberMedia(db)` 不把它当成员目录，未指派背景套也不进清空与归档。
 - **性能**：约 400 rps；并发 25 以上延迟上升不报错；扩容用多实例 + nginx。
 - **SQLite/备份**：启动即 `journal_mode=WAL`、`busy_timeout=5000`、`synchronous=NORMAL`；备份只走 `scripts/backup-db.js` 在线 backup API（禁热拷 `.db`）落 `./backups`；归档恢复前 `archives/tmp/` 留 DB 快照（`rollbackDb`），替换文件进 `static/.trash-*`，`cleanupStale` 24h 回收；恢复前按类别解压体积 ×2 预检磁盘。`server.requestTimeout` 全局 1 小时：归档可达 GB 级、Node 无法按路由覆盖，靠 nginx `client_body_timeout 3600s` + 限流兜底。
-- **媒体鉴权**：nginx `auth_request /api/media-auth`（internal，带 `X-Original-URI` 与 Cookie）保护 `/images/`（decor 除外）与 `/music/`；应用自校验两套 cookie 签名。decor、`/fonts/` 公开；管理员放行全部；成员放行 `images/<学号或 bg_dir>/`、`images/extras/<学号或 bg_dir>/`、`music/<学号或 bg_dir 或 bg_music>`；根目录共享图与 `images/activities/` 对已登录成员开放；其余 403、未登录 401；媒体 `Cache-Control: private`，鉴权端点 `no-store`。
+- **媒体鉴权**：nginx `auth_request /api/media-auth`（internal，带 `X-Original-URI` 与 Cookie）保护 `/images/`（decor 除外）与 `/music/`；应用自校验两套 cookie 签名。decor、`/fonts/` 公开；管理员放行全部；成员放行 `images/<学号或 bg_dir>/`、`images/default/`、`images/extras/<学号或 bg_dir>/`、`music/<学号或 bg_dir 或 bg_music>`；`images/activities/` 对已登录成员开放；其余 403、未登录 401；媒体 `Cache-Control: private`，鉴权端点 `no-store`。
 - **会话绝对过期**：`sessions.created_at` + `idx_sessions_expire`；管理员 12h、成员 7d 绝对上限，`touch` 取 `MIN(now+maxAge, created_at+absolute)`；老会话 NULL 首次访问回填；滚动续期不能突破绝对上限。
 - **进程异常**：`unhandledRejection`/`uncaughtException` 记录后 `exit(1)`（`restart: unless-stopped` 拉起）；归档上传必须同时监听 `req 'error'` 与 `aborted` 且用 `Content-Length` 预检 413，缺一即打崩进程；`/api/health` 只返回 `{ok,time}`。
 - **管理端 Origin**：所有非 GET/HEAD/OPTIONS 校验 `Origin`（缺失回退 `Referer`）须等于 `ALLOWED_ORIGIN` 或 `req.protocol://req.get('host')`，否则 403；脚本调用需显式带头。
