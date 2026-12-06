@@ -147,7 +147,7 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 
 ## 9. 页面排版
 
-主题 `layout: {[pageKey]: {elements: []}}`；坐标/字号按 **390×844 设计稿像素**，渲染按视口等比缩放，背景由页面 cover 铺满。元素：`text`（占位符如 `{{name}}`/`{{reportTerm}}`/`{{story...}}`，完整列表见 `docs/开发参考.md`）、`image`（仅 `/images/decor/`）、`extra`（`slot` 1–12 取附加图）、`timeline`（活动页曲线/节点/照片，仅活动一览页默认模板包含）。
+主题 `layout: {[pageKey]: {elements: []}}`；坐标/字号按 **390×844 设计稿像素**，渲染按视口等比缩放，背景由页面 cover 铺满。元素：`text`（占位符如 `{{name}}`/`{{reportTerm}}`/`{{story...}}`，完整列表见 `docs/开发参考.md`）、`image`（仅 `/images/decor/`，`zoom` 默认 true）、`extra`（`slot` 1–12 取附加图，`zoom` 默认 true）、`timeline`（活动页曲线/节点/照片，仅活动一览页默认模板包含）。`text/image/extra` 的 `animate` 可选 `fadeIn`/`fadeInUp`/`zoomIn`/`fadeOut`；`zoom:false` 只关点击放大，自动展示保留；图片选 `animate` 后用入场动画替代自动展示，`fadeOut` 结束保持透明。
 
 - **渲染**：有 layout 的页隐藏 `.page-inner` 默认文字、只留结尾按钮，`renderLayout` 生成 `.layout-canvas` 并解析 `extra`；无 layout 走原版式，未引用附加图走底部兜底画廊；`playPage` 重播入场动画；`prefers-reduced-motion` 关闭。
 - **编辑**：外观页「页面排版」可视化编辑（拖动/缩放/属性/补齐图片槽位/恢复默认），timeline 在画布真实渲染；字段、默认样式与校验见 `docs/开发参考.md`。

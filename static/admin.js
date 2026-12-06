@@ -3719,7 +3719,7 @@ function makeExtraElement(slot, fallback) {
     x: fallback ? fallback.x : 95, y: fallback ? fallback.y : 340,
     w: fallback ? fallback.w : 200, h: fallback ? fallback.h : 140,
     fit: 'cover', radius: fallback && fallback.radius !== undefined ? fallback.radius : 12,
-    opacity: 1, z: 1,
+    opacity: 1, z: 1, zoom: true, animate: '',
   };
 }
 
@@ -4137,6 +4137,10 @@ function renderLayoutProperties() {
   if (imageProps) imageProps.hidden = isText || isTimeline;
   const timelineProps = $('#layoutTimelineProps');
   if (timelineProps) timelineProps.hidden = !isTimeline;
+  const animationRow = $('#layoutAnimationRow');
+  if (animationRow) animationRow.hidden = isTimeline;
+  const animationHint = $('#layoutAnimationHint');
+  if (animationHint) animationHint.hidden = isTimeline;
   const slotRow = $('#layoutSlotRow');
   if (slotRow) slotRow.hidden = !isExtra;
 
@@ -4202,7 +4206,9 @@ function renderLayoutProperties() {
     if (isExtra) $('#layoutSlot').value = String(element.slot || 1);
     $('#layoutFit').value = element.fit;
     $('#layoutRadius').value = String(element.radius || 0);
+    $('#layoutZoomable').checked = element.zoom !== false;
   }
+  if (!isTimeline) $('#layoutAnimation').value = element.animate || '';
   $('#layoutX').value = String(Math.round(element.x));
   $('#layoutY').value = String(Math.round(element.y));
   $('#layoutW').value = String(Math.round(element.w));
@@ -4326,7 +4332,7 @@ async function addLayoutImage(file) {
     const src = (result.file && result.file.url ? result.file.url : `/images/decor/${name}`).split('?')[0];
     const element = {
       id: layoutId(), type: 'image', x: 135, y: 360, w: 120, h: 120,
-      src, fit: 'contain', radius: 0, opacity: 1, z: 1,
+      src, fit: 'contain', radius: 0, opacity: 1, z: 1, zoom: true, animate: '',
     };
     const elements = layoutPageElements();
     layoutHistoryPush();
@@ -4459,6 +4465,8 @@ $('#layoutOpacity').addEventListener('input', (event) => updateSelectedLayoutEle
 $('#layoutZ').addEventListener('input', (event) => updateSelectedLayoutElement({ z: Math.round(clampLayout(Number(event.target.value) || 0, 0, 20)) }));
 $('#layoutFit').addEventListener('change', (event) => updateSelectedLayoutElement({ fit: event.target.value }));
 $('#layoutRadius').addEventListener('input', (event) => updateSelectedLayoutElement({ radius: Math.round(clampLayout(Number(event.target.value) || 0, 0, 100)) }));
+$('#layoutZoomable').addEventListener('change', (event) => updateSelectedLayoutElement({ zoom: event.target.checked }));
+$('#layoutAnimation').addEventListener('change', (event) => updateSelectedLayoutElement({ animate: event.target.value }));
 
 function bindTimelineColor(id, key) {
   const picker = $(`#${id}`);

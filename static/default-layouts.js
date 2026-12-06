@@ -22,7 +22,7 @@
       id, type: 'extra', slot,
       x: opts.x === undefined ? 25 : opts.x, y: opts.y === undefined ? 140 : opts.y,
       w: opts.w || 160, h: opts.h || 120, fit: opts.fit || 'cover', radius: opts.radius === undefined ? 12 : opts.radius,
-      opacity: 1, z: 1,
+      opacity: 1, z: 1, zoom: opts.zoom === undefined ? true : opts.zoom, animate: opts.animate || '',
     });
 
     if (type === 'cover') {

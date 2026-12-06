@@ -718,13 +718,18 @@ body {
 
 .layout-image { display: block; }
 
-.layout-canvas .layout-image,
+.layout-canvas .layout-image.is-zoomable {
+  pointer-events: auto;
+  cursor: zoom-in;
+}
+
+.layout-canvas .layout-image.is-zoomable.is-photo-zoomed { cursor: zoom-out; }
+.layout-canvas .layout-image:not(.is-zoomable) { pointer-events: none; }
 .page-extra-gallery img {
   pointer-events: auto;
   cursor: zoom-in;
 }
 
-.layout-canvas .layout-image.is-photo-zoomed,
 .page-extra-gallery img.is-photo-zoomed { cursor: zoom-out; }
 
 .is-photo-active { z-index: 60 !important; }

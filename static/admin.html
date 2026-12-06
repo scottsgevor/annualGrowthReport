@@ -478,7 +478,15 @@
                 </select></label>
                 <label>不透明度<input id="layoutOpacity" class="range" type="range" min="0.1" max="1" step="0.05"></label>
                 <label>层级<input id="layoutZ" class="field" type="number" min="0" max="20"></label>
+                <label id="layoutAnimationRow">入场动画<select id="layoutAnimation" class="field">
+                  <option value="">默认</option>
+                  <option value="fadeIn">淡入</option>
+                  <option value="fadeInUp">上浮</option>
+                  <option value="zoomIn">放大</option>
+                  <option value="fadeOut">淡出</option>
+                </select></label>
               </div>
+              <p id="layoutAnimationHint" class="muted">默认：文字上浮/数字放大，图片自动展示；选择入场动画后图片不再自动放大展示。「淡出」结束后元素保持透明。</p>
               <div id="layoutImageProps" hidden>
                 <p id="layoutImageInfo" class="muted"></p>
                 <div class="grid">
@@ -498,6 +506,10 @@
                   </select></label>
                   <label>圆角<input id="layoutRadius" class="field" type="number" min="0" max="100"></label>
                 </div>
+                <div class="toolbar">
+                  <label class="check-all"><input id="layoutZoomable" type="checkbox"> 可放大（点击查看大图）</label>
+                </div>
+                <p class="muted">取消可放大只关闭点击，不影响自动展示动画；选择入场动画后会替代自动展示。</p>
               </div>
               <div id="layoutTimelineProps" hidden>
                 <p class="muted">只影响当前时间轴元素；颜色留空跟随主题。</p>

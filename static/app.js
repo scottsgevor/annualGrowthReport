@@ -183,8 +183,8 @@ function photoGeometry(target, slide, fraction = 0.86) {
 }
 
 const PHOTO_LAYERS = '.layout-canvas, .page-extra-gallery, .layout-timeline, .timeline-stage';
-const PHOTO_ZOOM_SELECTOR = '.layout-canvas .layout-image, .page-extra-gallery img, .timeline-photo.is-zoomable';
-const PHOTO_SHOWCASE_SELECTOR = '.layout-canvas .layout-image, .page-extra-gallery img, .timeline-photo.is-showcase';
+const PHOTO_ZOOM_SELECTOR = '.layout-canvas .layout-image.is-zoomable, .page-extra-gallery img, .timeline-photo.is-zoomable';
+const PHOTO_SHOWCASE_SELECTOR = '.layout-canvas .layout-image:not(.has-entry-animation), .page-extra-gallery img, .timeline-photo.is-showcase';
 
 function photoLayerOf(node) {
   return node.closest(PHOTO_LAYERS);
@@ -270,7 +270,7 @@ function resetPhotoLayers(slide, cancelAnimations = false) {
   if (!slide) return;
   if (slide._photoZoom) closePhotoZoom(slide._photoZoom, slide, true);
   slide._photoZoom = null;
-  slide.querySelectorAll(PHOTO_ZOOM_SELECTOR).forEach((node) => {
+  slide.querySelectorAll(`${PHOTO_ZOOM_SELECTOR}, ${PHOTO_SHOWCASE_SELECTOR}`).forEach((node) => {
     if (cancelAnimations && typeof node.getAnimations === 'function') {
       node.getAnimations().forEach(animation => animation.cancel());
     }
@@ -949,6 +949,11 @@ function substituteLayoutText(text, data) {
 function layoutImageNode(element, src) {
   const node = document.createElement('img');
   node.className = 'layout-el layout-image';
+  if (element.zoom !== false) node.classList.add('is-zoomable');
+  if (element.animate) {
+    node.classList.add('has-entry-animation');
+    node.dataset.animate = element.animate;
+  }
   node.src = src;
   node.alt = '';
   node.loading = 'eager';
@@ -997,7 +1002,7 @@ function renderLayoutElement(element, theme, pageKey, data, isUnified = false) {
   const numeric = String(element.text || '').trim()
     .match(/^\{\{\s*(joinDays|volunteerHours|activityCount|partnerCount)\s*\}\}$/);
   const activityOnly = /^\{\{\s*activities\s*\}\}$/.test(String(element.text || '').trim());
-  node.dataset.animate = numeric ? 'zoomIn' : 'fadeInUp';
+  node.dataset.animate = element.animate || (numeric ? 'zoomIn' : 'fadeInUp');
   if (activityOnly) {
     // 活动记录保持默认版式的胶囊样式，而不是拼成一整行文字
     node.classList.add('layout-activity-list');
