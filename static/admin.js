@@ -10,6 +10,8 @@ const state = {
   media: null,
   mediaExtras: null,
   mediaStudentId: '',
+  bgSets: null,
+  bgSetPlan: [],
   preview: { source: null, text: '', file: null },
   reportPreview: null,
   editing: null,
@@ -1140,7 +1142,12 @@ function syncMediaBatchRows() {
   }
 }
 
+function syncMediaBatchDirRow() {
+  $('#mediaBatchDirCustomRow').hidden = $('#mediaBatchDirSelect').value !== '__custom__';
+}
+
 $('#mediaBatchAction').addEventListener('change', syncMediaBatchRows);
+$('#mediaBatchDirSelect').addEventListener('change', syncMediaBatchDirRow);
 
 $('#batchMediaBtn').addEventListener('click', () => {
   const count = state.selected.size;
@@ -1173,10 +1180,26 @@ $('#batchMediaBtn').addEventListener('click', () => {
     }
   }
 
+  const dirSelect = $('#mediaBatchDirSelect');
+  dirSelect.textContent = '';
+  const defaultDir = el('option', null, '（默认，用学号目录）');
+  defaultDir.value = '';
+  dirSelect.append(defaultDir);
+  for (const set of ((state.bgSets && state.bgSets.sets) || [])) {
+    const option = el('option', null, `${set.name}（覆盖 ${set.coversEnabled}/${set.enabledTotal} 页）`);
+    option.value = set.name;
+    dirSelect.append(option);
+  }
+  const customDir = el('option', null, '（自定义…）');
+  customDir.value = '__custom__';
+  dirSelect.append(customDir);
+  dirSelect.value = '';
+
   $('#mediaBatchAction').value = 'music';
   $('#mediaBatchDirValue').value = '';
   $('#mediaBatchImage').value = '';
   syncMediaBatchRows();
+  syncMediaBatchDirRow();
   $('#mediaBatchOverlay').hidden = false;
 });
 
@@ -1198,7 +1221,9 @@ $('#mediaBatchForm').addEventListener('submit', async (event) => {
     if (action === 'music' || action === 'dir') {
       const set = action === 'music'
         ? { bgMusic: $('#mediaBatchMusicFile').value }
-        : { bgDir: $('#mediaBatchDirValue').value.trim() };
+        : { bgDir: $('#mediaBatchDirSelect').value === '__custom__'
+            ? $('#mediaBatchDirValue').value.trim()
+            : $('#mediaBatchDirSelect').value };
       const result = await request('/students/batch', { method: 'POST', body: { studentIds: ids, set } });
       $('#mediaBatchOverlay').hidden = true;
       clearSelection();
@@ -1295,7 +1320,259 @@ async function loadMedia() {
     select.value = state.mediaStudentId;
   }
   renderMedia();
+  await loadBgSets();
 }
+
+/* ---------- 背景套 ---------- */
+
+async function loadBgSets() {
+  try {
+    state.bgSets = await request('/bg-sets');
+  } catch (error) {
+    state.bgSets = null;
+    if (error.status === 401) return showLogin('登录已过期，请重新登录');
+  }
+  renderBgSets();
+  renderBgDirOptions();
+  updateBgSetUploadState();
+}
+
+function bgSetNameError(name) {
+  if (!name) return '请填写套名';
+  if (name.length > 64) return '套名最多 64 个字符';
+  if (name.trim() !== name) return '套名首尾不能有空格';
+  if (name === '.' || name === '..' || /[/\\:*?"<>|\x00-\x1f]/.test(name)) {
+    return '套名不能包含 / \\ : * ? " < > | 等字符';
+  }
+  const reserved = (state.bgSets && state.bgSets.reserved) || ['extras', 'activities', 'decor'];
+  if (reserved.some(prefix => name.startsWith(prefix))) return '系统保留目录，不能作为背景套';
+  const ids = (state.bgSets && state.bgSets.studentIds) || state.students.map(item => item.studentId);
+  if (ids.includes(name)) return '该名称与学员学号相同，请换一个套名';
+  return '';
+}
+
+function renderBgDirOptions() {
+  const list = $('#bgDirOptions');
+  if (!list) return;
+  list.textContent = '';
+  for (const set of (state.bgSets && state.bgSets.sets) || []) {
+    const option = el('option');
+    option.value = set.name;
+    list.append(option);
+  }
+}
+
+function renderBgSets() {
+  const box = $('#bgSetList');
+  if (!box) return;
+  box.textContent = '';
+  const data = state.bgSets;
+  if (!data) {
+    box.append(el('p', 'muted', '背景套数据未加载，请刷新页面或重新构建后端'));
+    return;
+  }
+  if (data.sets.length === 0) {
+    box.append(el('p', 'muted', '还没有背景套。填写套名并选择按页面 key 命名的图片上传即可。'));
+  }
+  for (const set of data.sets) {
+    const row = el('div', 'row');
+    const main = el('div', 'row-main');
+    main.append(el('strong', null, `${set.name} · 覆盖 ${set.coversEnabled}/${set.enabledTotal} 页`));
+    main.append(el('div', 'muted', `已配置：${set.slots.length ? set.slots.join('、') : '无'}`));
+    if (set.missing.length) main.append(el('div', 'muted', `缺失：${set.missing.join('、')}`));
+    main.append(el('div', 'muted', `使用中：${set.usedBy.length ? set.usedBy.map(user => `${user.name}（${user.studentId}）`).join('、') : '未指派'}`));
+
+    const dirEntry = state.media && state.media.images.dirs.find(item => item.dir === set.name);
+    const files = (dirEntry ? dirEntry.files : []).filter(file => file.supported);
+    if (files.length) {
+      const preview = el('div');
+      preview.style.display = 'flex';
+      preview.style.flexWrap = 'wrap';
+      preview.style.gap = '6px';
+      for (const file of files.slice(0, 8)) {
+        const image = el('img');
+        image.src = file.url;
+        image.alt = file.key;
+        image.width = 44;
+        image.height = 44;
+        image.loading = 'lazy';
+        image.style.objectFit = 'cover';
+        image.style.borderRadius = '6px';
+        image.style.cursor = 'zoom-in';
+        image.addEventListener('click', () => openPhotoLightbox(file.url, `${set.name} · ${file.key}`));
+        preview.append(image);
+      }
+      main.append(preview);
+    }
+
+    const actions = el('div', 'row-actions');
+    actions.append(button('指派给勾选成员', 'ghost', () => assignBgSet(set.name)));
+    actions.append(button('删除整套', 'danger', () => deleteBgSet(set)));
+    row.append(main, actions);
+    box.append(row);
+  }
+  if (data.memberDirs.length) {
+    const names = data.memberDirs.slice(0, 20).map(item => item.name).join('、');
+    box.append(el('p', 'muted', `成员目录（按学号/自定义目录，不作为套展示）：${names}${data.memberDirs.length > 20 ? ' 等' : ''}`));
+  }
+}
+
+function parseBgSetFile(file) {
+  const extensions = (state.meta && state.meta.extensions && state.meta.extensions.image)
+    || ['.jpg', '.jpeg', '.png', '.webp'];
+  const ext = (file.name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+  if (!extensions.includes(ext)) return { error: `格式不支持：${file.name}` };
+  const stem = file.name.slice(0, file.name.length - ext.length);
+  const legacyKeys = (state.meta && state.meta.legacyPageKeys) || [];
+  const storyKeys = new Set(storyPageKeyList());
+  if (storyKeys.has(stem)) {
+    return { status: 'skip', key: stem, name: `${stem}${ext}`, reason: '统一页只支持共享图，将跳过' };
+  }
+  if (memberPageKeyList().includes(stem) || legacyKeys.includes(stem)) {
+    return { status: 'ok', key: stem, name: `${stem}${ext}`, reason: '' };
+  }
+  return { error: `未识别页面槽位：${stem}` };
+}
+
+function setBgSetPlan(files) {
+  const plan = [];
+  const seen = new Set();
+  for (const file of files) {
+    if (seen.has(file.name)) continue;
+    seen.add(file.name);
+    const parsed = parseBgSetFile(file);
+    if (parsed.error) {
+      plan.push({ file, name: file.name, status: 'error', reason: parsed.error });
+      continue;
+    }
+    plan.push({ file, name: parsed.name, key: parsed.key, status: parsed.status, reason: parsed.reason });
+  }
+  state.bgSetPlan = plan;
+  renderBgSetPlan();
+  updateBgSetUploadState();
+}
+
+function renderBgSetPlan() {
+  const box = $('#bgSetPlan');
+  if (!box) return;
+  box.textContent = '';
+  if (state.bgSetPlan.length === 0) return;
+  const counts = { ok: 0, skip: 0, error: 0 };
+  for (const entry of state.bgSetPlan) counts[entry.status] += 1;
+  box.append(el('p', 'muted', `可上传 ${counts.ok} 张；统一页跳过 ${counts.skip} 张；未识别 ${counts.error} 张`));
+  for (const entry of state.bgSetPlan) {
+    const row = el('div', 'row');
+    const main = el('div', 'row-main');
+    main.append(el('strong', null, entry.name));
+    const label = entry.status === 'ok' ? '可上传' : entry.status === 'skip' ? '将跳过' : '未识别';
+    main.append(el('div', 'muted', `[${label}] ${entry.status === 'ok' ? `槽位 ${entry.key}` : entry.reason}`));
+    const actions = el('div', 'row-actions');
+    actions.append(button('移除', 'ghost', () => {
+      state.bgSetPlan = state.bgSetPlan.filter(item => item !== entry);
+      renderBgSetPlan();
+      updateBgSetUploadState();
+    }));
+    row.append(main, actions);
+    box.append(row);
+  }
+}
+
+function updateBgSetUploadState() {
+  const nameInput = $('#bgSetName');
+  const uploadButton = $('#uploadBgSetBtn');
+  const hint = $('#bgSetHint');
+  if (!nameInput || !uploadButton || !hint) return;
+  const name = nameInput.value.trim();
+  const error = bgSetNameError(name);
+  const okCount = state.bgSetPlan.filter(entry => entry.status === 'ok').length;
+  hint.textContent = error || (state.bgSetPlan.length
+    ? `已选 ${state.bgSetPlan.length} 个文件，可上传 ${okCount} 张`
+    : '图片文件名必须是页面 key（如 07-memory-1.jpg）；统一文案页槽位会被跳过。');
+  uploadButton.disabled = Boolean(error) || okCount === 0;
+}
+
+async function uploadBgSet() {
+  const name = $('#bgSetName').value.trim();
+  const error = bgSetNameError(name);
+  if (error) return alertDialog(error);
+  const uploadable = state.bgSetPlan.filter(entry => entry.status === 'ok');
+  if (uploadable.length === 0) return alertDialog('没有可上传的图片');
+  const overwrite = $('#bgSetOverwrite').checked;
+  if (!await confirmDialog(`将 ${uploadable.length} 张图片上传到 images/${name}/（${overwrite ? '同名覆盖' : '同名跳过'}），继续吗？`, { title: '上传背景套', confirmText: '上传' })) return;
+
+  const progress = $('#bgSetProgress');
+  const uploadButton = $('#uploadBgSetBtn');
+  uploadButton.disabled = true;
+  let done = 0;
+  let failed = 0;
+  for (const [index, entry] of uploadable.entries()) {
+    progress.textContent = `上传中 ${index + 1}/${uploadable.length}：${entry.name}`;
+    try {
+      await upload({ kind: 'image', dir: name, name: entry.name, file: entry.file, overwrite, set: true });
+      done += 1;
+    } catch (err) {
+      if (err.status === 401) return showLogin('登录已过期，请重新登录');
+      failed += 1;
+    }
+  }
+  progress.textContent = `完成：成功 ${done} 张${failed ? `，失败 ${failed} 张` : ''}`;
+  state.bgSetPlan = [];
+  renderBgSetPlan();
+  await loadMedia();
+  toast(`背景套「${name}」已上传 ${done} 张`);
+}
+
+async function assignBgSet(name) {
+  const ids = Array.from(state.selected || []);
+  if (ids.length === 0) return alertDialog('请先在「成员」页勾选要指派的成员');
+  if (!await confirmDialog(`将 ${ids.length} 位成员的背景图目录设为「${name}」？未覆盖的页面会回退共享图。`, { title: '批量指派背景套', confirmText: '指派' })) return;
+  try {
+    const result = await request('/students/batch', { method: 'POST', body: { studentIds: ids, set: { bgDir: name } } });
+    clearSelection();
+    await loadStudents();
+    await loadMedia();
+    toast(`已更新 ${result.updated} 位成员`
+      + (result.unchanged ? `，${result.unchanged} 位无变化` : '')
+      + (result.skipped.length ? `，跳过 ${result.skipped.length} 位` : ''), undoToast(result.undo));
+  } catch (error) {
+    if (error.status === 401) return showLogin('登录已过期，请重新登录');
+    showError(error);
+  }
+}
+
+async function deleteBgSet(set) {
+  const dirEntry = state.media && state.media.images.dirs.find(item => item.dir === set.name);
+  const files = dirEntry ? dirEntry.files.filter(file => file.supported) : [];
+  if (files.length === 0) return alertDialog('该套没有可删除的图片文件');
+  if (!await confirmDialog(`将删除背景套「${set.name}」的 ${files.length} 个文件（不可撤销）；仍在使用它的成员会自动回退到共享图，继续吗？`, { title: '删除整套', confirmText: '删除', danger: true })) return;
+
+  const progress = $('#bgSetProgress');
+  let done = 0;
+  let failed = 0;
+  for (const [index, file] of files.entries()) {
+    progress.textContent = `删除中 ${index + 1}/${files.length}：${file.name}`;
+    try {
+      await request(`/media?kind=image&dir=${encodeURIComponent(set.name)}&name=${encodeURIComponent(file.name)}`, { method: 'DELETE' });
+      done += 1;
+    } catch (error) {
+      if (error.status === 401) return showLogin('登录已过期，请重新登录');
+      failed += 1;
+    }
+  }
+  progress.textContent = `完成：删除 ${done} 个${failed ? `，失败 ${failed} 个` : ''}`;
+  await loadMedia();
+}
+
+$('#bgSetName').addEventListener('input', updateBgSetUploadState);
+$('#uploadBgSetBtn').addEventListener('click', uploadBgSet);
+$('#bgSetFiles').addEventListener('change', (event) => {
+  setBgSetPlan([...(event.target.files || [])]);
+  event.target.value = '';
+});
+$('#bgSetFolder').addEventListener('change', (event) => {
+  setBgSetPlan([...(event.target.files || [])]);
+  event.target.value = '';
+});
 
 function renderExtraPageOptions() {
   const select = $('#extraPageKey');
@@ -1499,9 +1776,10 @@ async function uploadImage(file, dir, key, overwrite) {
   }
 }
 
-async function upload({ kind, dir, name, file, overwrite }) {
+async function upload({ kind, dir, name, file, overwrite, set }) {
   const query = new URLSearchParams({ kind, dir: dir || '', name });
   if (overwrite) query.set('overwrite', '1');
+  if (set) query.set('set', '1');
   return request(`/media/upload?${query.toString()}`, {
     method: 'POST',
     raw: true,

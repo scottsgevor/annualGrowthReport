@@ -84,6 +84,25 @@
       <h2>共享背景图（所有成员的默认图）</h2>
       <div id="sharedSlots" class="slots"></div>
 
+      <h2>背景套（多套全量背景）</h2>
+      <p class="muted">把同一套图按页面 key 命名后上传到 <code>images/&lt;套名&gt;/</code>，再批量指派给成员。未覆盖的页面自动回退共享图；统一文案页（story / timeline）只使用根目录共享图，套内对应槽位会被跳过。</p>
+      <div class="toolbar">
+        <label class="field-label" for="bgSetName">套名</label>
+        <input id="bgSetName" class="field select-narrow" type="text" maxlength="64" placeholder="例如 set-2026秋">
+        <label class="ghost file-picker">选择图片（可多选）
+          <input id="bgSetFiles" type="file" accept="image/*" multiple hidden>
+        </label>
+        <label class="ghost file-picker">选择整个文件夹
+          <input id="bgSetFolder" type="file" webkitdirectory directory multiple hidden>
+        </label>
+        <label class="check-all"><input id="bgSetOverwrite" type="checkbox" checked> 同名覆盖</label>
+        <button id="uploadBgSetBtn" class="primary" type="button" disabled>上传背景套</button>
+      </div>
+      <p id="bgSetHint" class="muted"></p>
+      <p id="bgSetProgress" class="muted"></p>
+      <div id="bgSetPlan" class="list"></div>
+      <div id="bgSetList" class="list"></div>
+
       <h2>该成员的附加图片</h2>
       <p class="muted">选择归属页面后一次上传多张；照片显示在对应页面的排版图片槽位里，不需要单独成页。同页内按文件名排序（建议 <code>01-xxx.jpg</code>、<code>02-xxx.jpg</code>）；统一文案页不支持成员附加图片。</p>
       <div class="toolbar">
@@ -153,7 +172,7 @@
       <h2>批量添加 / 更新（粘贴文本）</h2>
       <p class="muted">每行一名成员，字段顺序：<code id="headerHint"></code>。逗号或 Tab 分隔，字段内含逗号请用双引号包起来；空行与 <code>#</code> 开头的行会忽略。一行就是单条，多行就是多条。</p>
       <textarea id="importText" class="field" rows="6" placeholder="学号,姓名,部门,入会日期,志愿时长,活动次数,活动记录,活动一名称,活动一日期,活动一工作,活动二名称,活动二日期,活动二工作,伙伴人数,学期关键词,部长寄语,部长署名,背景图目录,背景音乐,隐藏页面&#10;2021004,王五,外联部,2024-09-01,60,8,迎新晚会、支教,迎新晚会,2026-09-10,现场统筹,支教,2026-07-15,课程设计,12,现场定心丸,继续加油,外联部部长 李四,,,05-activities"></textarea>
-      <p class="muted">最后一列「隐藏页面」可只填编号（如 `05 07`，按 key 前缀识别），也可填完整 key（如 `05-activities`）；多个可用顿号、逗号、空格、斜杠等分隔（大小写与全角字符会自动校正），留空=全部显示。粘贴 20 列时请连同第一行表头一起粘贴（旧版带密码列的文本需先删掉密码列）；只粘旧版 11 列时可以省略表头。</p>
+      <p class="muted">最后一列「隐藏页面」可只填编号（如 `05 07`，按 key 前缀识别；编号需唯一，`02`/`03` 各有两页，必须写完整 key，否则导入报错），也可填完整 key（如 `05-activities`）；多个可用顿号、逗号、空格、斜杠等分隔（大小写与全角字符会自动校正），留空=全部显示。粘贴 20 列时请连同第一行表头一起粘贴（旧版带密码列的文本需先删掉密码列）；只粘旧版 11 列时可以省略表头。</p>
       <div class="toolbar">
         <button id="previewTextBtn" class="primary" type="button">预览</button>
         <button id="commitTextBtn" class="primary" type="button" disabled>确认导入</button>
@@ -676,7 +695,8 @@
       <label>志愿时长<input id="f_volunteerHours" class="field" type="number" inputmode="decimal" step="0.5"></label>
       <label>活动次数<input id="f_activityCount" class="field" type="number" inputmode="numeric" step="1"></label>
       <label>伙伴人数<input id="f_partnerCount" class="field" type="number" inputmode="numeric" min="0" step="1" placeholder="留空=按部门人数"></label>
-      <label>背景图目录<input id="f_bgDir" class="field" type="text" maxlength="64" placeholder="留空=用学号目录"></label>
+      <label>背景图目录<input id="f_bgDir" class="field" type="text" maxlength="64" list="bgDirOptions" placeholder="留空=用学号目录，可输入背景套名"></label>
+      <datalist id="bgDirOptions"></datalist>
       <label>背景音乐<input id="f_bgMusic" class="field" type="text" maxlength="64" placeholder="留空=找与学号同名"></label>
       <label>主题<select id="f_theme" class="field"></select></label>
     </div>
@@ -810,10 +830,15 @@
     </div>
 
     <div id="mediaBatchDirRow" hidden>
-      <label>背景图目录名
-        <input id="mediaBatchDirValue" class="field" type="text" maxlength="64" placeholder="例如 2021001 或 shared-theme">
+      <label>背景图目录 / 背景套
+        <select id="mediaBatchDirSelect" class="field"></select>
       </label>
-      <p class="muted">留空表示回到默认（用各人的学号作目录）。</p>
+      <div id="mediaBatchDirCustomRow" hidden>
+        <label>自定义目录名
+          <input id="mediaBatchDirValue" class="field" type="text" maxlength="64" placeholder="例如 2021001 或 shared-theme">
+        </label>
+      </div>
+      <p class="muted">选「（默认，用学号目录）」会清除设置；选背景套可让这些成员共用整套图。需要手打目录名时选「（自定义…）」。</p>
     </div>
 
     <div id="mediaBatchUploadRow" hidden>

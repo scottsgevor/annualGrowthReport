@@ -22,6 +22,7 @@ const UPLOAD_LIMIT = '12mb'; // 必须高于单类上限（音乐 10MB），留�
 const KIND_LIMITS = { image: 5 * 1024 * 1024, music: 10 * 1024 * 1024, font: 8 * 1024 * 1024, decor: 5 * 1024 * 1024 };
 const KIND_LABELS = { image: '图片', music: '音乐', font: '字体', decor: '图片' };
 const FONT_SLOTS = ['display', 'body'];
+const RESERVED_IMAGE_DIRS = new Set(['extras', 'activities', 'decor']);
 const LIST_LIMIT_MAX = 2000;
 const LIST_IDS_MAX = 10000;
 const PREVIEW_ITEMS_MAX = 300;
@@ -1061,6 +1062,56 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     });
   });
 
+  router.get('/bg-sets', requireAdmin, (req, res) => {
+    const students = db.prepare('SELECT student_id, name, bg_dir FROM students ORDER BY student_id').all();
+    const usage = new Map();
+    const studentIds = new Set();
+    for (const student of students) {
+      studentIds.add(student.student_id);
+      if (!student.bg_dir) continue;
+      if (!usage.has(student.bg_dir)) usage.set(student.bg_dir, []);
+      usage.get(student.bg_dir).push({ studentId: student.student_id, name: student.name });
+    }
+    const enabled = pages.enabledPages(db);
+    const memberPageKeys = enabled.filter(page => page.type !== 'story' && page.type !== 'timeline').map(page => page.key);
+    const storyPageKeys = enabled.filter(page => page.type === 'story' || page.type === 'timeline').map(page => page.key);
+    const sets = [];
+    const memberDirs = [];
+    const imageRoot = media.mediaRoot('image').root;
+    try {
+      for (const entry of fs.readdirSync(imageRoot, { withFileTypes: true })) {
+        if (!entry.isDirectory() || entry.name.startsWith('.') || RESERVED_IMAGE_DIRS.has(entry.name)) continue;
+        const files = media.listEntries('image', entry.name).filter(file => file.supported);
+        if (files.length === 0) continue;
+        const keys = [...new Set(files.map(file => file.key))];
+        const info = {
+          name: entry.name,
+          slots: keys.sort((a, b) => a.localeCompare(b)),
+          coversEnabled: memberPageKeys.filter(key => keys.includes(key)).length,
+          enabledTotal: memberPageKeys.length,
+          missing: memberPageKeys.filter(key => !keys.includes(key)),
+          usedBy: usage.get(entry.name) || [],
+        };
+        // 纯学号目录归为成员目录；显式被 bg_dir 指向的目录按背景套展示
+        if (studentIds.has(entry.name) && !usage.has(entry.name)) memberDirs.push(info);
+        else sets.push(info);
+      }
+    } catch {
+      // images 根目录不存在时没有套
+    }
+    const byName = (a, b) => a.name.localeCompare(b.name, 'zh');
+    sets.sort(byName);
+    memberDirs.sort(byName);
+    res.json({
+      sets,
+      memberDirs,
+      memberPageKeys,
+      storyPageKeys,
+      reserved: [...RESERVED_IMAGE_DIRS],
+      studentIds: [...studentIds],
+    });
+  });
+
   function decodeHeaderName(req) {
     const raw = String(req.headers['x-file-name'] || '');
     if (!raw) return '';
@@ -1084,6 +1135,18 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       const dir = String(req.query.dir || '').trim();
       if (kind !== 'image' && dir) {
         return res.status(400).json({ error: kind === 'music' ? '背景音乐不支持子目录' : kind === 'font' ? '字体不支持子目录' : '装饰图不支持子目录' });
+      }
+      if (kind === 'image' && dir) {
+        if (RESERVED_IMAGE_DIRS.has(dir)) {
+          return res.status(400).json({ error: '系统保留目录，不能作为背景套' });
+        }
+        // 成员专属图也走该接口（dir 就是学号目录），套名冲突只在 set=1 的上传里校验
+        if (req.query.set === '1' && [...RESERVED_IMAGE_DIRS].some(prefix => dir.startsWith(prefix))) {
+          return res.status(400).json({ error: '系统保留目录，不能作为背景套' });
+        }
+        if (req.query.set === '1' && findStudent.get(dir)) {
+          return res.status(400).json({ error: '该目录名与学员学号相同，请换一个套名' });
+        }
       }
 
       const wanted = String(req.query.name || '').trim() || decodeHeaderName(req);
@@ -1172,8 +1235,8 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       const dryRun = Boolean(req.body && req.body.dryRun);
       if (!photos && !music) return res.status(400).json({ error: '请选择要清空的类别' });
       const result = dryRun
-        ? archives.purgeMemberMedia({ photos, music, dryRun: true })
-        : await archives.withLock('清空媒体', async () => archives.purgeMemberMedia({ photos, music, dryRun: false }));
+        ? archives.purgeMemberMedia(db, { photos, music, dryRun: true })
+        : await archives.withLock('清空媒体', async () => archives.purgeMemberMedia(db, { photos, music, dryRun: false }));
       res.json(result);
     } catch (err) {
       if (err.status) return res.status(err.status).json({ error: err.message });
