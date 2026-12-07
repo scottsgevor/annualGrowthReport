@@ -955,7 +955,8 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
   function validActivityBody(body) {
     const title = String((body && body.title) || '').trim();
     const dateLabel = String((body && body.dateLabel) || '').trim();
-    const part = Number(body && body.part) === 2 ? 2 : 1;
+    const rawPart = Number(body && body.part);
+    const part = Number.isInteger(rawPart) && rawPart >= 1 && rawPart <= 99 ? rawPart : 1;
     if (!title || title.length > 80) return { error: '活动名称需为 1–80 字' };
     if (dateLabel.length > 60) return { error: '活动日期不能超过 60 字' };
     return { value: { title, dateLabel, part } };

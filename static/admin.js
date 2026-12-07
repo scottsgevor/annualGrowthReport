@@ -3425,8 +3425,8 @@ const LAYOUT_H = 844;
 const TIMELINE_STYLE_DEFAULT = Object.freeze({
   curveColor: '',
   curveWidth: 1.6,
-  photoW: 54,
-  photoH: 54,
+  photoW: 72,
+  photoH: 72,
   photoRadius: 12,
   photoBorderWidth: 1,
   photoBorderColor: '',
@@ -3486,9 +3486,31 @@ function adminTimelineSource() {
   return Array.isArray(timelineActivities) ? timelineActivities : [];
 }
 
+function timelinePartOf(value) {
+  const part = Number(value);
+  return Number.isInteger(part) && part >= 1 && part <= 99 ? part : 1;
+}
+
+// 活动分页选项 = 页面注册表里的活动一览页（按 position），值取页面 config.part
+function timelinePageOptions() {
+  const pages = ((state.meta && state.meta.pages) || [])
+    .filter(page => page.type === 'timeline')
+    .slice()
+    .sort((a, b) => (a.position || 0) - (b.position || 0));
+  const options = pages.map((page, index) => {
+    const part = timelinePartOf(page.config && page.config.part);
+    return { part, label: `第 ${part} 页 · ${page.title || page.key}` };
+  });
+  return options.length > 0 ? options : [
+    { part: 1, label: '第 1 页' },
+    { part: 2, label: '第 2 页' },
+  ];
+}
+
 function adminTimelineItems(part) {
+  const wanted = timelinePartOf(part);
   return adminTimelineSource()
-    .filter(item => (item.part === 2 ? 2 : 1) === part)
+    .filter(item => timelinePartOf(item.part) === wanted)
     .sort((a, b) => (a.position || 0) - (b.position || 0));
 }
 
@@ -3939,7 +3961,7 @@ function layoutEditorNode(element, sample) {
     const style = adminTimelineStyleFor(element);
     applyAdminTimelineStyle(node, style);
     const page = currentLayoutPage();
-    const part = page && page.config && page.config.part === 2 ? 2 : 1;
+    const part = timelinePartOf(page && page.config && page.config.part);
     const items = adminTimelineItems(part);
     const stage = document.createElement('div');
     stage.className = 'layout-timeline-stage';
@@ -4684,6 +4706,26 @@ function syncPageConfigRows() {
   $('#p_storyDateNote').hidden = !fixedDate;
 }
 
+function fillTimelinePartOptions(page) {
+  const select = $('#p_timelinePart');
+  const options = timelinePageOptions();
+  const raw = page && page.config ? Number(page.config.part) : NaN;
+  const existing = Number.isInteger(raw) && raw >= 1 && raw <= 99 ? raw : null;
+  select.textContent = '';
+  for (const option of options) select.append(new Option(option.label, String(option.part)));
+  if (existing !== null) {
+    if (!options.some(option => option.part === existing)) {
+      select.append(new Option(`第 ${existing} 页`, String(existing)));
+    }
+    select.value = String(existing);
+    return;
+  }
+  const maxPart = options.reduce((max, option) => Math.max(max, option.part), 0);
+  const next = maxPart + 1;
+  select.append(new Option(`第 ${next} 页（新）`, String(next)));
+  select.value = String(next);
+}
+
 function openPageEditor(page) {
   state.editingPageKey = page ? page.key : null;
   $('#pageEditorTitle').textContent = page ? `编辑页面：${page.title}` : '新增页面';
@@ -4692,7 +4734,7 @@ function openPageEditor(page) {
   const config = (page && page.config) || {};
   $('#p_statField').value = config.field === 'activityCount' ? 'activityCount' : 'volunteerHours';
   $('#p_memoryIndex').value = String(config.index === 2 ? 2 : 1);
-  $('#p_timelinePart').value = String(config.part === 2 ? 2 : 1);
+  fillTimelinePartOptions(page);
   $('#p_storyKicker').value = config.kicker || '';
   $('#p_storyTitle').value = config.title || '';
   $('#p_storyDate').value = config.date || '';
@@ -5010,7 +5052,7 @@ $('#pageForm').addEventListener('submit', async (event) => {
           date: type === 'timeline' ? '' : $('#p_storyDate').value.trim(),
           paragraphs: $('#p_storyParagraphs').value.split(/\n\s*\n/).map(item => item.trim()).filter(Boolean),
           footer: $('#p_storyFooter').value.trim(),
-          ...(type === 'timeline' ? { part: Number($('#p_timelinePart').value) === 2 ? 2 : 1 } : {}),
+          ...(type === 'timeline' ? { part: timelinePartOf($('#p_timelinePart').value) } : {}),
         }
         : {};
   try {
@@ -5068,9 +5110,15 @@ function renderTimelineActivities(maxPerPage) {
   const box = $('#timelineList');
   if (!box) return;
   box.textContent = '';
-  const part1 = timelineActivities.filter(item => item.part !== 2).length;
-  const part2 = timelineActivities.length - part1;
-  $('#timelineHint').textContent = `共 ${timelineActivities.length} 场；第 1 页 ${part1} 场，第 2 页 ${part2} 场（建议每页不超过 ${maxPerPage} 场）`;
+  const counts = new Map();
+  for (const item of timelineActivities) {
+    const part = timelinePartOf(item.part);
+    counts.set(part, (counts.get(part) || 0) + 1);
+  }
+  const options = timelinePageOptions();
+  const parts = [...new Set([...options.map(option => option.part), ...counts.keys()])].sort((a, b) => a - b);
+  const summary = parts.map(part => `第 ${part} 页 ${counts.get(part) || 0} 场`).join('，');
+  $('#timelineHint').textContent = `共 ${timelineActivities.length} 场；${summary}（建议每页不超过 ${maxPerPage} 场）`;
   if (timelineActivities.length === 0) {
     box.append(el('p', 'muted', '还没有活动，点「添加活动」'));
     return;
@@ -5115,8 +5163,8 @@ function renderTimelineActivities(maxPerPage) {
     titleInput.placeholder = '名称较长可在断点输入 {{\\n}}';
     const partSelect = document.createElement('select');
     partSelect.className = 'field';
-    partSelect.append(new Option('第 1 页', '1'), new Option('第 2 页', '2'));
-    partSelect.value = String(item.part === 2 ? 2 : 1);
+    for (const option of options) partSelect.append(new Option(option.label, String(option.part)));
+    partSelect.value = String(timelinePartOf(item.part));
     grid.append(timelineField('日期', dateInput), timelineField('活动名称', titleInput), timelineField('分页', partSelect));
 
     const actions = el('div', 'row-actions');
@@ -5390,7 +5438,8 @@ $('#timelineBatchConfirm').addEventListener('click', async () => {
 
 $('#timelineAdd').addEventListener('click', async () => {
   try {
-    await request('/timeline/activities', { method: 'POST', body: { title: '新活动', dateLabel: '', part: 1 } });
+    const firstPart = timelinePageOptions()[0].part;
+    await request('/timeline/activities', { method: 'POST', body: { title: '新活动', dateLabel: '', part: firstPart } });
     toast('已添加活动，请编辑日期和名称');
     await loadTimelineActivities();
   } catch (error) {

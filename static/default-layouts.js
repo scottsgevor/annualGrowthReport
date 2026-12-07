@@ -103,7 +103,7 @@
           id: 't-timeline', type: 'timeline', x: 0, y: 180, w: 390, h: 600, opacity: 1, z: 1,
           timeline: {
             curveColor: '', curveWidth: 1.6,
-            photoW: 54, photoH: 54, photoRadius: 12,
+            photoW: 72, photoH: 72, photoRadius: 12,
             photoBorderWidth: 1, photoBorderColor: '', photoFit: 'cover',
             dateSize: 10, dateColor: '', nameSize: 11.5, nameColor: '',
             photoAnimate: false, photoZoom: true,

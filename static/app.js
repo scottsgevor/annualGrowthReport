@@ -560,8 +560,8 @@ const TIMELINE_BODY_HEIGHT = 600;
 const TIMELINE_STYLE_DEFAULTS = Object.freeze({
   curveColor: '',
   curveWidth: 1.6,
-  photoW: 54,
-  photoH: 54,
+  photoW: 72,
+  photoH: 72,
   photoRadius: 12,
   photoBorderWidth: 1,
   photoBorderColor: '',
@@ -598,8 +598,9 @@ function applyTimelineStyle(node, style) {
 }
 
 function timelineActivitiesFor(part, data) {
+  const wanted = Number(part) || 1;
   return (Array.isArray(data.timelineActivities) ? data.timelineActivities : [])
-    .filter(item => (item.part === 2 ? 2 : 1) === part)
+    .filter(item => (Number(item.part) || 1) === wanted)
     .sort((a, b) => (a.position || 0) - (b.position || 0));
 }
 
@@ -685,7 +686,7 @@ function renderTimelineLayoutElement(element, data) {
   body.className = 'timeline-body';
   body.style.top = '0';
   body.style.height = `${TIMELINE_BODY_HEIGHT}px`;
-  fillTimelineBody(body, timelineActivitiesFor(data.timelinePart === 2 ? 2 : 1, data), TIMELINE_BODY_HEIGHT, style);
+  fillTimelineBody(body, timelineActivitiesFor(data.timelinePart, data), TIMELINE_BODY_HEIGHT, style);
   stage.append(body);
   node.append(stage);
   return node;
@@ -693,7 +694,7 @@ function renderTimelineLayoutElement(element, data) {
 
 function buildTimelinePage(stage, page, data) {
   const config = page.config || {};
-  const part = config.part === 2 ? 2 : 1;
+  const part = Number(config.part) || 1;
   const activities = timelineActivitiesFor(part, data);
   const style = timelineStyleFor(null);
   applyTimelineStyle(stage, style);
@@ -1080,7 +1081,7 @@ function renderLayout(theme) {
     const pageInfo = reportData && Array.isArray(reportData.pages)
       ? reportData.pages.find(item => item.key === pageKey)
       : null;
-    const timelinePart = pageInfo && pageInfo.config && pageInfo.config.part === 2 ? 2 : 1;
+    const timelinePart = Number(pageInfo && pageInfo.config && pageInfo.config.part) || 1;
     const data = isUnified
       ? { ...(reportData || {}), ...storyFields(pageInfo || { title: '', config: {} }, reportData), timelinePart }
       : reportData;

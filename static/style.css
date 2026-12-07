@@ -1005,9 +1005,9 @@ body {
   text-align: right;
 }
 .timeline-photo {
-  flex: 0 0 var(--tl-photo-w, 54px);
-  width: var(--tl-photo-w, 54px);
-  height: var(--tl-photo-h, 54px);
+  flex: 0 0 var(--tl-photo-w, 72px);
+  width: var(--tl-photo-w, 72px);
+  height: var(--tl-photo-h, 72px);
   border-radius: var(--tl-photo-radius, 12px);
   overflow: hidden;
   border: var(--tl-photo-border-w, 1px) solid var(--tl-photo-border-c, rgba(var(--text-rgb, 244, 247, 255), 0.22));
