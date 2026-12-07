@@ -49,7 +49,7 @@ admins(username PK, password_hash, created_at, password_changed_at, last_login_a
 
 - **动态页面**：`index.html` 只有空 `.swiper-wrapper`；`buildSlides(pages, data)` 按 `type/config` 生成模板（封面/数字/活动列表/回忆/伙伴/关键词/寄语/统一文案/活动一览）；重新登录先 `swiper.destroy(true,false)` 再建；结尾按钮是静态节点 `#endingActions`，移到最后 slide；`data-bg` 用页面 key。
 - **关键词页**：复用 `01-cover`（保留封面照片/背景），type `keyword`；姓名/部门拼接 `filter(Boolean).join(' · ')`，部门空不留孤立圆点。
-- **活动一览两页**：type `timeline`，key `02-timeline-1`/`03-timeline-2`，统一页；390×844 舞台 + 标题/正文 + SVG 曲线/左右交替节点（日期+名称+照片，缺图占位），按 `part` 分页，曲线跨页接续；有 layout 时默认舞台隐藏，改由 `type:'timeline'` 元素渲染（见 §9）。
+- **活动一览两页**：type `timeline`，key `02-timeline-1`/`03-timeline-2`，统一页；390×844 舞台 + 标题/正文 + SVG 曲线/左右交替节点（日期+名称+照片，缺图占位），按 `part` 分页，曲线跨页接续；有 layout 时默认舞台隐藏，改由 `type:'timeline'` 元素渲染（见 §9）。活动名称支持字面 `{{\n}}`（渲染时转成换行，时间轴节点仍两行截断）；成员回忆页 `activity1Name`/`activity2Name` 同样支持。
 - **部长寄语**：主标题「部长寄语」+ 副标题「有些话想对你说」+ 正文；独立署名行已下线，落款写进寄语正文（`部长署名` 字段保留但报告不渲染）。
 - **附加图片**：`extras[pageKey]` 按文件名排序；排版用 `extra` 槽位嵌入，未引用的底部兜底画廊（≤6 张），不生成单独照片页。
 - **照片展示动画**：`playPage` → `playPhotoShowcase`：布局图片、兜底画廊与开启 `photoAnimate` 的时间轴照片框从中心放大到约 86% 屏宽、停 1.5 秒缩回；之后点击放大到画面中央（绘图层置顶）、再点缩回；时间轴照片框默认不参与展示动画但可点击放大（`photoZoom` 关时 `pointer-events:none`）；回缩结束前必须保留 `.timeline-node.is-photo-active`/`is-photo-layer-active`（否则 z-index 提前掉回），`releasePhotoLayer` 在无其他放大时释放；`prefers-reduced-motion` 跳过展示动画、保留点击放大。
