@@ -996,12 +996,12 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-left: calc(105px - var(--tl-photo-w, 54px) / 2);
+  padding-left: calc(105px - var(--tl-photo-w, 72px) / 2);
 }
 .timeline-node.right {
   flex-direction: row-reverse;
   padding-left: 0;
-  padding-right: calc(105px - var(--tl-photo-w, 54px) / 2);
+  padding-right: calc(105px - var(--tl-photo-w, 72px) / 2);
   text-align: right;
 }
 .timeline-photo {

@@ -2231,7 +2231,7 @@ function renderPreview(data) {
     items.append(row);
   }
   box.append(items);
-  if (data.truncated) box.append(el('p', 'muted', '（只展示前 300 行）'));
+  if (data.truncated) box.append(el('p', 'muted', `（只展示前 ${data.items.length} 行）`));
   for (const error of data.parseErrors || []) {
     box.append(el('p', 'msg error', `第 ${error.line} 行解析失败：${error.message}`));
   }
@@ -3543,7 +3543,7 @@ function fillAdminTimelineBody(body, items, height, style) {
     const point = points[index];
     const node = document.createElement('div');
     node.className = `timeline-node ${index % 2 === 0 ? 'left' : 'right'}`;
-    node.style.top = `${point.y - (Number(tl.photoH) || 54) / 2}px`;
+    node.style.top = `${point.y - (Number(tl.photoH) || 72) / 2}px`;
 
     const photo = document.createElement('div');
     photo.className = 'timeline-photo';
@@ -4608,8 +4608,8 @@ bindTimelineColor('layoutTlBorderColor', 'photoBorderColor');
 bindTimelineColor('layoutTlDateColor', 'dateColor');
 bindTimelineColor('layoutTlNameColor', 'nameColor');
 bindTimelineNumber('layoutTlCurveWidth', 'curveWidth', 0.5, 6, false);
-bindTimelineNumber('layoutTlPhotoW', 'photoW', 24, 120, true);
-bindTimelineNumber('layoutTlPhotoH', 'photoH', 24, 120, true);
+bindTimelineNumber('layoutTlPhotoW', 'photoW', 24, 200, true);
+bindTimelineNumber('layoutTlPhotoH', 'photoH', 24, 200, true);
 bindTimelineNumber('layoutTlPhotoRadius', 'photoRadius', 0, 50, true);
 bindTimelineNumber('layoutTlBorderWidth', 'photoBorderWidth', 0, 6, false);
 bindTimelineNumber('layoutTlDateSize', 'dateSize', 8, 20, false);
@@ -5106,9 +5106,26 @@ function timelineField(labelText, node) {
   return label;
 }
 
+// 刷新活动列表前先收集各行未保存的输入，按活动 id 回填，避免保存一条把其他行还原
+function collectTimelineDrafts() {
+  const drafts = new Map();
+  document.querySelectorAll('#timelineList .row[data-activity-id]').forEach(row => {
+    const inputs = row.querySelectorAll('input.field');
+    const select = row.querySelector('select.field');
+    if (inputs.length < 2 || !select) return;
+    drafts.set(row.dataset.activityId, {
+      dateLabel: inputs[0].value,
+      title: inputs[1].value,
+      part: select.value,
+    });
+  });
+  return drafts;
+}
+
 function renderTimelineActivities(maxPerPage) {
   const box = $('#timelineList');
   if (!box) return;
+  const drafts = collectTimelineDrafts();
   box.textContent = '';
   const counts = new Map();
   for (const item of timelineActivities) {
@@ -5125,6 +5142,7 @@ function renderTimelineActivities(maxPerPage) {
   }
   for (const item of timelineActivities) {
     const row = el('div', 'row');
+    row.dataset.activityId = item.id;
     const main = el('div', 'row-main timeline-row-main');
     const thumb = document.createElement('button');
     thumb.type = 'button';
@@ -5165,6 +5183,14 @@ function renderTimelineActivities(maxPerPage) {
     partSelect.className = 'field';
     for (const option of options) partSelect.append(new Option(option.label, String(option.part)));
     partSelect.value = String(timelinePartOf(item.part));
+    const draft = drafts.get(item.id);
+    if (draft) {
+      dateInput.value = draft.dateLabel;
+      titleInput.value = draft.title;
+      if ([...partSelect.options].some(option => option.value === draft.part)) {
+        partSelect.value = draft.part;
+      }
+    }
     grid.append(timelineField('日期', dateInput), timelineField('活动名称', titleInput), timelineField('分页', partSelect));
 
     const actions = el('div', 'row-actions');
