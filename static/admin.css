@@ -958,6 +958,7 @@ body.photo-lightbox-open { overflow: hidden; }
   font-weight: 600;
   line-height: 1.35;
   color: var(--tl-name-c, var(--text));
+  white-space: pre-line;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }

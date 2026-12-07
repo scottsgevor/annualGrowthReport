@@ -635,12 +635,15 @@ function syncBatchValueInput() {
   const field = $('#batchField').value;
   const isJoinDate = field === 'joinDate';
   const isActivityDate = field === 'activity1Date' || field === 'activity2Date';
+  const isActivityName = field === 'activity1Name' || field === 'activity2Name';
   const isActivities = field === 'activities';
   $('#batchValue').placeholder = isJoinDate
     ? '2024-09-01'
     : isActivityDate
       ? '自由填写，如 2026-10、10月-11月'
-      : isActivities ? '留空 = 按每人自己的活动回忆生成' : '留空表示清空该字段';
+      : isActivityName
+        ? '可用 {{\\n}} 在指定位置换行'
+        : isActivities ? '留空 = 按每人自己的活动回忆生成' : '留空表示清空该字段';
   $('#batchFieldHint').hidden = !isActivities;
   $('#batchAutoActivitiesRow').hidden = !isActivities;
   if (isActivities) {
@@ -3543,7 +3546,7 @@ function fillAdminTimelineBody(body, items, height, style) {
     date.textContent = item.dateLabel || '';
     const name = document.createElement('p');
     name.className = 'timeline-name';
-    name.textContent = item.title || '';
+    name.textContent = applyLineBreaks(item.title);
     copy.append(date, name);
     node.append(photo, copy);
     body.append(node);
@@ -3682,13 +3685,19 @@ function selectedLayoutElement() {
   return layoutPageElements().find(item => item.id === state.layoutSelectedId) || null;
 }
 
+const LINE_BREAK_TOKEN = /\{\{\s*\\n\s*\}\}/g;
+
+function applyLineBreaks(value) {
+  return String(value == null ? '' : value).replace(LINE_BREAK_TOKEN, '\n');
+}
+
 function layoutSubstitute(text, sample) {
   const raw = String(text || '');
   if (/^\s*\{\{\s*name\s*\}\}\s*·\s*\{\{\s*department\s*\}\}\s*$/.test(raw)) {
     return [sample && sample.name, sample && sample.department].filter(Boolean).join(' · ');
   }
   if (/^\s*——\s*\{\{\s*ministerSignature\s*\}\}\s*$/.test(raw)) return '';
-  return raw.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, key) => {
+  const result = raw.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, key) => {
     if (!LAYOUT_PLACEHOLDERS.includes(key)) return '';
     const value = key === 'defaultJoinDate'
       ? (sample && sample.defaultJoinDateText)
@@ -3705,6 +3714,7 @@ function layoutSubstitute(text, sample) {
     }
     return String(value);
   });
+  return applyLineBreaks(result);
 }
 
 function layoutSample() {
@@ -5102,6 +5112,7 @@ function renderTimelineActivities(maxPerPage) {
     titleInput.className = 'field';
     titleInput.value = item.title || '';
     titleInput.maxLength = 80;
+    titleInput.placeholder = '名称较长可在断点输入 {{\\n}}';
     const partSelect = document.createElement('select');
     partSelect.className = 'field';
     partSelect.append(new Option('第 1 页', '1'), new Option('第 2 页', '2'));

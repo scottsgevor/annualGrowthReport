@@ -43,6 +43,13 @@ const PLACEHOLDER_KEYS = [
 const NUMERIC_PLACEHOLDERS = new Set(['joinDays', 'volunteerHours', 'activityCount', 'partnerCount']);
 const PAGE_TYPES = new Set(['cover', 'stat', 'activities', 'memory', 'partners', 'keyword', 'message', 'story', 'timeline']);
 
+// 活动名称里的字面换行标记：存储保留原文，渲染时转成换行符（配合 white-space: pre-line）
+const LINE_BREAK_TOKEN = /\{\{\s*\\n\s*\}\}/g;
+
+function applyLineBreaks(value) {
+  return String(value == null ? '' : value).replace(LINE_BREAK_TOKEN, '\n');
+}
+
 function spaceDigitChinese(value) {
   return String(value ?? '')
     .replace(/(\d)(?=[\u4e00-\u9fff])/g, '$1 ')
@@ -649,7 +656,7 @@ function fillTimelineBody(body, activities, height, style) {
     date.textContent = item.dateLabel || '';
     const name = document.createElement('p');
     name.className = 'timeline-name';
-    name.textContent = item.title || '';
+    name.textContent = applyLineBreaks(item.title);
     copy.append(date, name);
     node.append(photo, copy);
     body.append(node);
@@ -742,7 +749,10 @@ function renderReport(data) {
   document.querySelectorAll('[data-field]').forEach((node) => {
     const value = data[node.dataset.field];
     const empty = value === null || value === undefined || value === '';
-    node.textContent = empty ? FALLBACK[node.dataset.field] || '' : String(value);
+    const text = empty ? FALLBACK[node.dataset.field] || '' : String(value);
+    node.textContent = node.dataset.field === 'activity1Name' || node.dataset.field === 'activity2Name'
+      ? applyLineBreaks(text)
+      : text;
   });
   document.querySelectorAll('.keyword-meta').forEach((node) => {
     const name = node.querySelector('[data-field="name"]');
@@ -943,7 +953,7 @@ function substituteLayoutText(text, data) {
     }
     return String(value);
   });
-  return spaceDigitChinese(result);
+  return applyLineBreaks(spaceDigitChinese(result));
 }
 
 function layoutImageNode(element, src) {

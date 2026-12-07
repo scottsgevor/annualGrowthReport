@@ -503,6 +503,7 @@ body {
   font-size: 42px;
   font-weight: 700;
   line-height: 1.25;
+  white-space: pre-line;
   word-break: break-word;
 }
 
@@ -1044,6 +1045,7 @@ body {
   font-weight: 600;
   line-height: 1.35;
   color: var(--tl-name-c, var(--text));
+  white-space: pre-line;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
