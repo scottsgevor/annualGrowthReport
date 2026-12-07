@@ -25,7 +25,7 @@ const FONT_SLOTS = ['display', 'body'];
 const RESERVED_IMAGE_DIRS = new Set(['extras', 'activities', 'decor']);
 const LIST_LIMIT_MAX = 2000;
 const LIST_IDS_MAX = 10000;
-const PREVIEW_ITEMS_MAX = 300;
+const PREVIEW_ITEMS_MAX = 500;
 
 // 用户名不存在时也走一次 bcrypt，避免用响应耗时探测管理员是否存在（固定哈希，启动时不再同步算 bcrypt）
 const DUMMY_HASH = '$2b$10$dFekXG8aoBwTkcCwezU4.eM3jKwY.20O0jmHoFKjUo4Glz8Z4.oDq';
