@@ -2,7 +2,7 @@
 
 ## 1. 项目概览
 
-手机端学期回顾：姓名 + 学号登录，查看本人 16 页学期回顾（第 1 页关键词开篇、第 2—3 页活动一览、第 4 页志愿时长，后半段原叙事顺序，含 8 个统一衔接/收尾页），整屏上下翻页。页面数量/顺序/启用由「页面注册表」配置；支持成员独立背景图/音乐、全站主题（配色/字体/光效）与页面排版。使用说明见 `docs/使用说明.md`。
+手机端学期回顾：姓名 + 学号登录，查看本人学期回顾（第 1 页关键词开篇、第 2 页起为活动一览（当前五页，可增减）、随后志愿时长，后半段原叙事顺序，含 8 个统一衔接/收尾页），整屏上下翻页。页面数量/顺序/启用由「页面注册表」配置；支持成员独立背景图/音乐、全站主题（配色/字体/光效）与页面排版。使用说明见 `docs/使用说明.md`。
 
 技术栈：Node 24.22.1-alpine + Express 5 + better-sqlite3 13 + express-session（自写 SQLite Store）+ bcryptjs（仅管理员）；前端原生 JS + Swiper 11.2.10 + Animate.css 4.1.1；SheetJS 0.20.3 仅导入，yazl/yauzl 仅归档 zip；Docker Compose 部署，nginx 静态托管 + `/api` 反代。
 
@@ -49,7 +49,7 @@ admins(username PK, password_hash, created_at, password_changed_at, last_login_a
 
 - **动态页面**：`index.html` 只有空 `.swiper-wrapper`；`buildSlides(pages, data)` 按 `type/config` 生成模板（封面/数字/活动列表/回忆/伙伴/关键词/寄语/统一文案/活动一览）；重新登录先 `swiper.destroy(true,false)` 再建；结尾按钮是静态节点 `#endingActions`，移到最后 slide；`data-bg` 用页面 key。
 - **关键词页**：复用 `01-cover`（保留封面照片/背景），type `keyword`；姓名/部门拼接 `filter(Boolean).join(' · ')`，部门空不留孤立圆点。
-- **活动一览两页**：type `timeline`，key `02-timeline-1`/`03-timeline-2`，统一页；390×844 舞台 + 标题/正文 + SVG 曲线/左右交替节点（日期+名称+照片，缺图占位），按 `part` 分页，曲线跨页接续；有 layout 时默认舞台隐藏，改由 `type:'timeline'` 元素渲染（见 §9）。活动名称支持字面 `{{\n}}`（渲染时转成换行，时间轴节点仍两行截断）；成员回忆页 `activity1Name`/`activity2Name` 同样支持。
+- **活动一览页**：type `timeline`，统一页，数量不限（生产当前 5 页，按住页面注册表 position 连续排列）；每页 `config.part`（1–99 整数）决定展示哪一组活动，成员端、管理端预览与归档都按数值 `part` 匹配，管理端「活动分页」下拉按现有活动一览页动态生成。390×844 舞台 + 标题/正文 + SVG 曲线/左右交替节点（日期+名称+照片，缺图占位），按 `part` 分页；有 layout 时默认舞台隐藏，改由 `type:'timeline'` 元素渲染（见 §9），新增页可直接复制前两页的排版（文本全是 story 占位符）。每个 timeline 页需要在背景套放同名背景图（新页复制 `02-timeline-1` 的图即可）。节点照片默认 72×72（排版里可调）。活动名称支持字面 `{{\n}}`（渲染时转成换行，时间轴节点仍两行截断）；成员回忆页 `activity1Name`/`activity2Name` 同样支持。
 - **部长寄语**：主标题「部长寄语」+ 副标题「有些话想对你说」+ 正文；独立署名行已下线，落款写进寄语正文（`部长署名` 字段保留但报告不渲染）。
 - **附加图片**：`extras[pageKey]` 按文件名排序；排版用 `extra` 槽位嵌入，未引用的底部兜底画廊（≤6 张），不生成单独照片页。
 - **照片展示动画**：`playPage` → `playPhotoShowcase`：布局图片、兜底画廊与开启 `photoAnimate` 的时间轴照片框从中心放大到约 86% 屏宽、停 1.5 秒缩回；之后点击放大到画面中央（绘图层置顶）、再点缩回；时间轴照片框默认不参与展示动画但可点击放大（`photoZoom` 关时 `pointer-events:none`）；回缩结束前必须保留 `.timeline-node.is-photo-active`/`is-photo-layer-active`（否则 z-index 提前掉回），`releasePhotoLayer` 在无其他放大时释放；`prefers-reduced-motion` 跳过展示动画、保留点击放大。
@@ -132,7 +132,7 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 - **关键词依据已移除**：`students.keyword_reason` 列保留但不再读写（`HEADERS` 20 列，UPSERT/导入导出/DTO/排版均无该字段）；`layout_keyword_reason_v1` 已清理主题排版中的 `{{keywordReason}}` 元素，不要重新引入。
 - **TLS/证书**：443 依赖 `certbot/conf/live/clab.foliagepeer.cn/`，缺证书 nginx 起不来，换机先签发；两套 cookie `secure` 默认 true（依赖 `trust proxy` + `X-Forwarded-Proto`），纯 HTTP 调试用 `COOKIE_SECURE=false`；`clearCookie` 带同样属性。
 - **撤销**：`lib/undo-buffer.js` 内存快照，15 分钟/20 条，重启清空；媒体文件删除不可撤销。
-- **页面注册表**：`pages` 表唯一来源（`lib/pages.js`）；修订 16 页 = 关键词开篇（`01-cover`，keyword）+ 时间轴两页（`02-timeline-1`/`03-timeline-2`）+ 志愿时长 + 8 story + memory/partners/message；story/timeline 为统一页，背景用当前背景套（bg_dir 或 default）的图，不收附加图；timeline 支持排版。`/meta`/`/media`/`/api/report`/排版下拉都从注册表取；key 即背景槽位名；`rename` 搬迁素材/主题 key 并改写 `hidden_pages`；`DELETE` 清理隐藏引用；旧 key 经 `BACKGROUND_ALIASES` 回退（成员旧 key 优先，成员有新 key 以新 key 为准）；story 可进 layout，`extra` 忽略。
+- **页面注册表**：`pages` 表唯一来源（`lib/pages.js`）；基础 16 页 = 关键词开篇（`01-cover`，keyword）+ 活动一览页（默认两页，可继续新增，按 `config.part` 1–99 分页）+ 志愿时长 + 8 story + memory/partners/message；story/timeline 为统一页，背景用当前背景套（bg_dir 或 default）的图，不收附加图；timeline 支持排版。`/meta`/`/media`/`/api/report`/排版下拉都从注册表取；key 即背景槽位名；`rename` 搬迁素材/主题 key 并改写 `hidden_pages`；`DELETE` 清理隐藏引用；旧 key 经 `BACKGROUND_ALIASES` 回退（成员旧 key 优先，成员有新 key 以新 key 为准）；story 可进 layout，`extra` 忽略。
 - **13 页默认排版（`layout_mock_v1`）**：story 页统一 `x:40/w:310/align:left`（大标题 24、副标题 14、正文 14/1.9、页脚 12）；`03-hours`/`11-partners` 单位独立成行（`t-unit`，数字 `unit` 为空）；memory 两照片槽位 150×122；`15-message` 无副标题、无独立署名行（落款写进寄语正文）。迁移只覆盖这 13 页，`01-cover` 与两页 timeline 不动。
 - **成员隐藏页面**：`parseHiddenPages` 唯一解析入口（只保留注册表存在的 key）；短编号仅在唯一匹配时可用，`02`/`03` 有同号页时导入直接报错（已存短编号读取时按同号页展开）；`UPSERT_SQL`/`RECORD_FIELDS`/`DB_COLUMN_HEADERS` 三处同步，否则编辑/撤销/归档恢复丢设置；`buildReport` 过滤为空回退全部启用页；管理端 strict 校验至少留一页可见。
 - **照片即背景**：关键词照片、回忆照片、伙伴/寄语合照都走当前背景套目录（`<bg_dir 或 default>/<key>.jpg`），非 DB 字段；排版 image 元素只用于 `/images/decor/`。
