@@ -338,6 +338,8 @@ async function enterPanel() {
     $('#loginPrefaceInput').value = (state.meta.loginCopy && state.meta.loginCopy.preface) || '';
     state.loginStyle = (state.meta.loginCopy && state.meta.loginCopy.style) || { ...DEFAULT_LOGIN_STYLE };
     renderLoginStyleForm();
+    state.loaderStyle = state.meta.loaderStyle || { ...DEFAULT_LOADER_STYLE };
+    renderLoaderStyleForm();
     $('#headerHint').textContent = (state.meta.headers || []).join('、');
     const memberKeys = memberPageKeyList();
     const storyKeys = storyPageKeyList();
@@ -2739,6 +2741,24 @@ const DEFAULT_LOGIN_STYLE = {
   bgFade: 5,
 };
 
+const DEFAULT_LOADER_STYLE = {
+  title: '',
+  maskColor: '#060a14',
+  maskOpacity: 0.55,
+  cardColor: '#0a101c',
+  cardOpacity: 0.82,
+  trackColor: '',
+  trackOpacity: 0.16,
+  barFrom: '',
+  barTo: '',
+  textColor: '',
+  barHeight: 3,
+  barRadius: 50,
+  barWidth: 240,
+  showPercent: true,
+  showBytes: true,
+};
+
 const loadedPreviewFonts = new Set();
 
 // 页面键 → 面板里显示的名字（值仍是 data-bg 的键）
@@ -4791,6 +4811,8 @@ async function refreshAfterPages() {
   state.defaultJoinDateText = state.meta.defaultJoinDateText || '';
   state.loginStyle = (state.meta.loginCopy && state.meta.loginCopy.style) || { ...DEFAULT_LOGIN_STYLE };
   renderLoginStyleForm();
+  state.loaderStyle = state.meta.loaderStyle || { ...DEFAULT_LOADER_STYLE };
+  renderLoaderStyleForm();
   $('#reportYearInput').value = state.reportYear;
   $('#reportSeason').value = state.reportSeason;
   $('#defaultJoinDateInput').value = state.defaultJoinDate;
@@ -5050,6 +5072,104 @@ $('#loginBgClear').addEventListener('click', () => {
 
 $('#loginStylePreview').addEventListener('click', () => {
   window.open('/', '_blank', 'noopener');
+});
+
+/* ---------- 加载遮罩样式 ---------- */
+
+const LOADER_COLOR_FIELDS = [
+  ['loaderMask', 'maskColor', false],
+  ['loaderCard', 'cardColor', false],
+  ['loaderBarFrom', 'barFrom', true],
+  ['loaderBarTo', 'barTo', true],
+  ['loaderTrack', 'trackColor', true],
+  ['loaderText', 'textColor', true],
+];
+
+const LOADER_OPACITY_FIELDS = [
+  ['t_loaderMaskOpacity', 'maskOpacity'],
+  ['t_loaderCardOpacity', 'cardOpacity'],
+  ['t_loaderTrackOpacity', 'trackOpacity'],
+];
+
+function currentLoaderStyle() {
+  return { ...DEFAULT_LOADER_STYLE, ...(state.loaderStyle || {}) };
+}
+
+function setLoaderColorInputs(name, value, optional, fallback) {
+  const valid = /^#[0-9a-fA-F]{6}$/.test(value || '');
+  $(`#t_${name}Hex`).value = valid ? value.toUpperCase() : '';
+  $(`#t_${name}`).value = valid ? value : (optional ? '#000000' : fallback);
+}
+
+function renderLoaderStyleForm() {
+  if (!$('#loaderStyleForm')) return;
+  const style = currentLoaderStyle();
+  $('#t_loaderTitle').value = style.title || '';
+  for (const [name, key, optional] of LOADER_COLOR_FIELDS) {
+    setLoaderColorInputs(name, style[key], optional, DEFAULT_LOADER_STYLE[key]);
+  }
+  for (const [id, key] of LOADER_OPACITY_FIELDS) {
+    $(`#${id}`).value = String(style[key]);
+    $(`#${id}Value`).textContent = Number(style[key]).toFixed(2);
+  }
+  $('#t_loaderBarHeight').value = String(style.barHeight);
+  $('#t_loaderBarRadius').value = String(style.barRadius);
+  $('#t_loaderBarWidth').value = String(style.barWidth);
+  $('#t_loaderShowPercent').checked = style.showPercent !== false;
+  $('#t_loaderShowBytes').checked = style.showBytes !== false;
+}
+
+function readLoaderStyleForm() {
+  const colorOf = (name, fallback) => {
+    const value = $(`#t_${name}Hex`).value.trim().toLowerCase();
+    return value || fallback;
+  };
+  return {
+    title: $('#t_loaderTitle').value.trim(),
+    maskColor: colorOf('loaderMask', DEFAULT_LOADER_STYLE.maskColor),
+    cardColor: colorOf('loaderCard', DEFAULT_LOADER_STYLE.cardColor),
+    barFrom: colorOf('loaderBarFrom', ''),
+    barTo: colorOf('loaderBarTo', ''),
+    trackColor: colorOf('loaderTrack', ''),
+    textColor: colorOf('loaderText', ''),
+    maskOpacity: Number($('#t_loaderMaskOpacity').value),
+    cardOpacity: Number($('#t_loaderCardOpacity').value),
+    trackOpacity: Number($('#t_loaderTrackOpacity').value),
+    barHeight: Number($('#t_loaderBarHeight').value),
+    barRadius: Number($('#t_loaderBarRadius').value),
+    barWidth: Number($('#t_loaderBarWidth').value),
+    showPercent: $('#t_loaderShowPercent').checked,
+    showBytes: $('#t_loaderShowBytes').checked,
+  };
+}
+
+for (const [name] of LOADER_COLOR_FIELDS) {
+  $(`#t_${name}`).addEventListener('input', (event) => {
+    $(`#t_${name}Hex`).value = event.target.value.toUpperCase();
+  });
+  $(`#t_${name}Hex`).addEventListener('input', (event) => {
+    const value = event.target.value.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(value)) $(`#t_${name}`).value = value;
+  });
+}
+for (const [id] of LOADER_OPACITY_FIELDS) {
+  $(`#${id}`).addEventListener('input', (event) => {
+    $(`#${id}Value`).textContent = Number(event.target.value).toFixed(2);
+  });
+}
+
+$('#loaderStyleForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const style = readLoaderStyleForm();
+  try {
+    const data = await request('/settings', { method: 'PUT', body: { loaderStyle: style } });
+    state.loaderStyle = data.loaderStyle;
+    renderLoaderStyleForm();
+    toast('加载遮罩样式已保存，成员刷新报告时生效');
+  } catch (error) {
+    if (error.status === 401) return showLogin('登录已过期，请重新登录');
+    showError(error);
+  }
 });
 $('#loginCopyForm').addEventListener('submit', async (event) => {
   event.preventDefault();

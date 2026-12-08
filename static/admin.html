@@ -695,6 +695,67 @@
         </div>
       </form>
 
+      <form id="loaderStyleForm" class="card editor" novalidate>
+        <h3>加载遮罩</h3>
+        <p class="muted">登录后预加载报告时显示的进度条，全局统一、不随成员主题变化。颜色留空时跟随默认主题变量；默认值与未配置时完全一致。</p>
+        <label>加载标题<input id="t_loaderTitle" class="field" type="text" maxlength="40" placeholder="正在加载报告"></label>
+        <div class="grid">
+          <label>遮罩底色
+            <span class="color-row">
+              <input id="t_loaderMask" class="color-input" type="color">
+              <input id="t_loaderMaskHex" class="field" type="text" maxlength="7">
+            </span>
+          </label>
+          <label>卡片底色
+            <span class="color-row">
+              <input id="t_loaderCard" class="color-input" type="color">
+              <input id="t_loaderCardHex" class="field" type="text" maxlength="7">
+            </span>
+          </label>
+          <label>进度条起色（留空跟随强调色）
+            <span class="color-row">
+              <input id="t_loaderBarFrom" class="color-input" type="color">
+              <input id="t_loaderBarFromHex" class="field" type="text" maxlength="7" placeholder="留空跟随">
+            </span>
+          </label>
+          <label>进度条止色（留空跟随强调色）
+            <span class="color-row">
+              <input id="t_loaderBarTo" class="color-input" type="color">
+              <input id="t_loaderBarToHex" class="field" type="text" maxlength="7" placeholder="留空跟随">
+            </span>
+          </label>
+          <label>轨道底色（留空跟随文字色）
+            <span class="color-row">
+              <input id="t_loaderTrack" class="color-input" type="color">
+              <input id="t_loaderTrackHex" class="field" type="text" maxlength="7" placeholder="留空跟随">
+            </span>
+          </label>
+          <label>文字颜色（留空跟随主题文字）
+            <span class="color-row">
+              <input id="t_loaderText" class="color-input" type="color">
+              <input id="t_loaderTextHex" class="field" type="text" maxlength="7" placeholder="留空跟随">
+            </span>
+          </label>
+          <label>遮罩透明度 <span id="t_loaderMaskOpacityValue" class="muted"></span>
+            <input id="t_loaderMaskOpacity" class="range" type="range" min="0" max="0.9" step="0.05">
+          </label>
+          <label>卡片透明度 <span id="t_loaderCardOpacityValue" class="muted"></span>
+            <input id="t_loaderCardOpacity" class="range" type="range" min="0" max="0.9" step="0.05">
+          </label>
+          <label>轨道透明度 <span id="t_loaderTrackOpacityValue" class="muted"></span>
+            <input id="t_loaderTrackOpacity" class="range" type="range" min="0" max="0.9" step="0.05">
+          </label>
+          <label>进度条高度<input id="t_loaderBarHeight" class="field" type="number" min="2" max="12" step="1"></label>
+          <label>进度条圆角<input id="t_loaderBarRadius" class="field" type="number" min="0" max="50" step="1"></label>
+          <label>进度条宽度<input id="t_loaderBarWidth" class="field" type="number" min="120" max="480" step="1"></label>
+        </div>
+        <label class="check-all"><input id="t_loaderShowPercent" type="checkbox"> 显示百分比</label>
+        <label class="check-all"><input id="t_loaderShowBytes" type="checkbox"> 显示已加载大小（MB）</label>
+        <div class="toolbar">
+          <button class="primary" type="submit">保存加载遮罩样式</button>
+        </div>
+      </form>
+
       <div id="pageList" class="list"></div>
     </section>
   </main>

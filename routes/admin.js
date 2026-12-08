@@ -10,6 +10,7 @@ const pages = require('../lib/pages');
 const timeline = require('../lib/timeline');
 const pageRename = require('../lib/page-rename');
 const loginCopy = require('../lib/login-copy');
+const loaderStyle = require('../lib/loader-style');
 const report = require('../lib/report');
 const archives = require('../lib/archives');
 const { AttemptLimiter } = require('../rate-limit');
@@ -229,6 +230,7 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       defaultJoinDate: pages.getDefaultJoinDate(db),
       defaultJoinDateText: pages.formatJoinDateText(pages.getDefaultJoinDate(db)),
       loginCopy: loginCopy.getLoginCopy(db),
+      loaderStyle: loaderStyle.getLoaderStyle(db),
       legacyPageKeys: [...new Set(Object.values(media.BACKGROUND_ALIASES).flat())],
       limits: { image: KIND_LIMITS.image, music: KIND_LIMITS.music, font: KIND_LIMITS.font, rows: records.MAX_ROWS },
       extensions: { image: media.IMAGE_EXTENSIONS, music: media.AUDIO_EXTENSIONS, font: media.FONT_EXTENSIONS },
@@ -314,8 +316,9 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
     const hasTerm = Object.prototype.hasOwnProperty.call(body, 'reportTerm');
     const hasPreface = Object.prototype.hasOwnProperty.call(body, 'loginPreface');
     const hasLoginStyle = Object.prototype.hasOwnProperty.call(body, 'loginStyle');
+    const hasLoaderStyle = Object.prototype.hasOwnProperty.call(body, 'loaderStyle');
     const hasDefaultJoinDate = Object.prototype.hasOwnProperty.call(body, 'defaultJoinDate');
-    if (!hasYear && !hasSeason && !hasTerm && !hasPreface && !hasLoginStyle && !hasDefaultJoinDate) {
+    if (!hasYear && !hasSeason && !hasTerm && !hasPreface && !hasLoginStyle && !hasLoaderStyle && !hasDefaultJoinDate) {
       return res.status(400).json({ error: '没有要保存的设置' });
     }
 
@@ -349,6 +352,11 @@ module.exports = function createAdminRouter({ db, cookieName = 'report.admin.sid
       const saved = loginCopy.setLoginStyle(db, body.loginStyle);
       if (saved.error) return res.status(400).json({ error: saved.error });
       result.loginStyle = saved.style;
+    }
+    if (hasLoaderStyle) {
+      const saved = loaderStyle.setLoaderStyle(db, body.loaderStyle);
+      if (saved.error) return res.status(400).json({ error: saved.error });
+      result.loaderStyle = saved.style;
     }
     if (hasDefaultJoinDate) {
       const checked = pages.normalizeDefaultJoinDate(body.defaultJoinDate);

@@ -827,10 +827,44 @@ function applyBackgrounds(backgrounds) {
 /* ---------- 报告加载遮罩 ---------- */
 
 const reportLoader = document.getElementById('reportLoader');
+const reportLoaderTitle = document.getElementById('reportLoaderTitle');
 const reportLoaderBar = document.getElementById('reportLoaderBar');
 const reportLoaderPercent = document.getElementById('reportLoaderPercent');
 const reportLoaderText = document.getElementById('reportLoaderText');
 let reportLoaderDone = false;
+
+// 全局加载遮罩样式（settings.loader_style）：空值回退 CSS 默认/主题变量
+function applyLoaderStyle(style) {
+  if (!reportLoader) return;
+  const config = style && typeof style === 'object' ? style : {};
+  const setVar = (name, value) => {
+    if (value === undefined || value === null || value === '') reportLoader.style.removeProperty(name);
+    else reportLoader.style.setProperty(name, String(value));
+  };
+  const setRgb = (name, hex) => {
+    const rgb = hexToRgb(hex);
+    if (rgb) reportLoader.style.setProperty(name, rgb);
+    else reportLoader.style.removeProperty(name);
+  };
+  setRgb('--loader-mask-rgb', config.maskColor);
+  setVar('--loader-mask-opacity', config.maskOpacity);
+  setRgb('--loader-card-rgb', config.cardColor);
+  setVar('--loader-card-opacity', config.cardOpacity);
+  setRgb('--loader-track-rgb', config.trackColor);
+  setVar('--loader-track-opacity', config.trackOpacity);
+  setVar('--loader-bar-from', config.barFrom);
+  setVar('--loader-bar-to', config.barTo);
+  setVar('--loader-text', config.textColor);
+  setVar('--loader-bar-h', config.barHeight ? `${config.barHeight}px` : '');
+  setVar('--loader-bar-r', config.barRadius === undefined || config.barRadius === null ? '' : `${config.barRadius}px`);
+  setVar('--loader-bar-w', config.barWidth ? `${config.barWidth}px` : '');
+  if (reportLoaderTitle) {
+    const title = String(config.title || '').trim();
+    reportLoaderTitle.textContent = title || '正在加载报告';
+  }
+  reportLoader.classList.toggle('loader-no-percent', config.showPercent === false);
+  reportLoader.classList.toggle('loader-no-bytes', config.showBytes === false);
+}
 
 function setReportLoaderProgress(ratio, loaded, total) {
   const value = Math.max(0, Math.min(1, ratio));
@@ -931,6 +965,7 @@ function retryFailedAssets(urls) {
 
 // 登录成功/自动会话/预览统一入口：遮罩上显示字节进度，加载完再构建报告
 async function openReport(data) {
+  applyLoaderStyle(data && data.loaderStyle);
   showReportLoader();
   const failed = await preloadAssets(data && data.assets, {
     onProgress: (ratio, loaded, total) => setReportLoaderProgress(ratio, loaded, total),
