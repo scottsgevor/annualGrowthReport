@@ -52,10 +52,10 @@ admins(username PK, password_hash, created_at, password_changed_at, last_login_a
 - **活动一览页**：type `timeline`，统一页，数量不限（生产当前 5 页，按住页面注册表 position 连续排列）；每页 `config.part`（1–99 整数）决定展示哪一组活动，成员端、管理端预览与归档都按数值 `part` 匹配，管理端「活动分页」下拉按现有活动一览页动态生成。390×844 舞台 + 标题/正文 + SVG 曲线/左右交替节点（日期+名称+照片，缺图占位），按 `part` 分页；有 layout 时默认舞台隐藏，改由 `type:'timeline'` 元素渲染（见 §9），新增页可直接复制前两页的排版（文本全是 story 占位符）。每个 timeline 页需要在背景套放同名背景图（新页复制 `02-timeline-1` 的图即可）。节点照片默认 72×72（排版里可调）。活动名称支持字面 `{{\n}}`（渲染时转成换行，时间轴节点仍两行截断）；成员回忆页 `activity1Name`/`activity2Name` 同样支持。
 - **部长寄语**：主标题「部长寄语」+ 副标题「有些话想对你说」+ 正文；独立署名行已下线，落款写进寄语正文（`部长署名` 字段保留但报告不渲染）。
 - **附加图片**：`extras[pageKey]` 按文件名排序；排版用 `extra` 槽位嵌入，未引用的底部兜底画廊（≤6 张），不生成单独照片页。
-- **照片展示动画**：`playPage` → `playPhotoShowcase`：布局图片、兜底画廊与开启 `photoAnimate` 的时间轴照片框从中心放大到约 86% 屏宽、停 1.5 秒缩回；之后点击放大到画面中央（绘图层置顶）、再点缩回；时间轴照片框默认不参与展示动画但可点击放大（`photoZoom` 关时 `pointer-events:none`）；回缩结束前必须保留 `.timeline-node.is-photo-active`/`is-photo-layer-active`（否则 z-index 提前掉回），`releasePhotoLayer` 在无其他放大时释放；`prefers-reduced-motion` 跳过展示动画、保留点击放大。
+- **照片展示动画**：`playPage` → `playPhotoShowcase`：布局图片、兜底画廊与开启 `photoAnimate` 的时间轴照片框从中心放大到约 86% 屏宽、停 1.5 秒缩回；之后点击放大到画面中央（绘图层置顶）、再点缩回；时间轴照片框默认不参与展示动画但可点击放大（`photoZoom` 关时 `pointer-events:none`）；回缩结束前必须保留 `.timeline-node.is-photo-active`/`is-photo-layer-active`（否则 z-index 提前掉回），`releasePhotoLayer` 在无其他放大时释放；`prefers-reduced-motion` 跳过展示动画、保留点击放大。**照片随登录后全量预加载**：构建报告时直接设置 img.src（命中 HTTP 缓存），不做按页懒加载；`playPage` 播放展示动画前不再等待图片。
 - **翻页与动画**：Swiper 垂直、`speed:800`、mousewheel、可点分页，`slideChangeTransitionStart` 触发动画；入场动画自实现：`data-animate` + `data-delay/data-duration`，重挂 `animate__animated` 并 `void offsetWidth` 重播；数字滚动 `data-count` 用 rAF（整数 0 位、REAL 1 位，空值破折号）；数据填充 `data-field` 用 `textContent`，寄语 `pre-wrap`。
-- **背景图**：每页独立模糊底图 + 清晰层；清晰层/默认版式/主题排版按 390×844 缩放并整体缩小 4%，四周渐隐，有图自动加暗层；个人页查找 `static/images/<bgDir 或 default>/<key>` → `static/images/default/<key>`；统一页只用当前背景套的图，缺图不回退 default。格式 jpg→jpeg→png→webp；旧 key 经 `media.BACKGROUND_ALIASES` 回退；`images/`、`music/` 不入库。
-- **背景音乐**：右上角圆形开关；登录后尝试自动播放，被拦等用户点；偏好存 `localStorage['report.bgm']`；查找 mp3→m4a→ogg→wav，留空找同学号文件。
+- **背景图**：每页独立模糊底图 + 清晰层；清晰层/默认版式/主题排版按 390×844 缩放并整体缩小 4%，四周渐隐，有图自动加暗层；个人页查找 `static/images/<bgDir 或 default>/<key>` → `static/images/default/<key>`；统一页只用当前背景套的图，缺图不回退 default。格式 jpg→jpeg→png→webp；旧 key 经 `media.BACKGROUND_ALIASES` 回退；`images/`、`music/` 不入库。**登录后全量预加载**：登录成功/自动会话/管理员预览时，先在登录页显示按字节进度的 `#reportLoader`（百分比 + 已加载 MB/总 MB），并发 6 路 `fetch` 预加载全部报告资源（背景、活动照片、附加图、布局装饰图、字体、音乐）写入 HTTP 缓存；完成或 30 秒超时后进入报告，翻页全部命中缓存（已取消按页懒加载）。失败资源跳过并记录，报告构建时仍会正常补载并做一次后台重试。图片素材二轮压缩（2026-12-08）：首轮背景宽 780/照片最长边 1200/PNG 量化 q80；二轮只处理 >200KB（PNG q65、装饰图最长边 800），`static/images` 约 99MB；备份 `backups/images-before-optimize-20261208` 与 `backups/images-before-optimize-round2-20261208`。
+- **背景音乐**：右上角圆形开关；登录后尝试自动播放，被拦等用户点；偏好存 `localStorage['report.bgm']`；查找 mp3→m4a→ogg→wav，留空找同学号文件。音乐已截半循环（2026-12-08）：取原曲前 2:08 编码 128kbps（约 2.0MB），`<audio loop>` 循环播放；完整 4:16 原文件备份 `backups/music-before-optimize-20261208`。
 - **主题与字体**：`base`→`#reportScreen` 的 `--accent*`/`--scrim*`，`pages`→slide 内联变量，`motion` 切 `.decor-*-off`（旧 `ambient`→sparks+ring）；后端解析字体 URL 后 FontFace 注册 `ReportDisplay`/`ReportBody`，2 秒超时静默回退；`.huge`/`.number` 用 `--font-display`，`.line`/`.sub`/`.message` 用 `--font-body`。
 - **光效**：`.decor-layer` SVG 音符 + 8 光点；`.entry-ring` 切页光圈（有附加图片的页不建）；`prefers-reduced-motion` 全隐藏。不要加持续动画的大面积光晕层（图层接缝出横向亮带）。
 - **自由排版**：主题 `layout` 有该页时渲染 390×844 `.layout-canvas`（等比缩放，cover 铺底），隐藏默认文字、只留结尾按钮；细节见 §9。
@@ -117,7 +117,9 @@ docker compose exec app node scripts/import-excel.js import/x.xlsx  # 导入
 
 **目录**：`server.js`（入口）/ `db.js`（建库迁移）/ `session-store.js` / `rate-limit.js` / `lib/student-records.js`（成员规则）/ `lib/media.js`（资源解析写入）/ `lib/themes.js` / `lib/undo-buffer.js` / `routes/admin.js` / `scripts/*`；`static/`：页面、`vendor/`、`images/`（不入库）、`music/`（不入库）、`fonts/presets/`（入库）、`fonts/custom/`（不入库）。
 
-**当前环境**：Debian 13，内网 `10.129.246.40`，站点 `https://clab.foliagepeer.cn/`（80→443，Let's Encrypt DNS-01，续期 timer 需 root 安装）；frpc 隧道不通，暂无公网入口。
+**当前环境**：Debian 13，内网 `10.129.246.40`，站点 `https://clab.foliagepeer.cn/`（80→443，Let's Encrypt DNS-01，续期 timer 需 root 安装）；frpc 隧道不通，暂无公网入口。IPv6 对外不可用（无 AAAA、A 为内网、nginx 未监听 v6），不是当前性能瓶颈。
+
+**待实施（性能）**：nginx 传输层优化（已验证日志：压测流量主因是 no-cache 入口 JS/CSS 重复下载与单 IP 压测）——图片/字体/音乐 URL 带指纹可改 365d + `immutable` 并合并重复 Cache-Control；`open_file_cache`、`tcp_nopush on`、`sendfile_max_chunk`；`/robots.txt` 返回 204（日志中 118 万次 404）；`/api/health` 访问日志关闭。本次未实施。
 
 ## 8. 关键实现约束（改动时勿破坏）
 

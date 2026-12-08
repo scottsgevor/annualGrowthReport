@@ -797,7 +797,7 @@ function renderReport(data) {
   });
 }
 
-// 后端只返回确实存在的图片地址，这里不用再试探
+// 登录后已全量预加载，构建报告时所有背景直接设置 src（命中 HTTP 缓存）
 function applyBackgrounds(backgrounds) {
   document.querySelectorAll('.page[data-bg]').forEach((page) => {
     const previous = page.querySelector('.page-bg');
@@ -822,6 +822,123 @@ function applyBackgrounds(backgrounds) {
     page.prepend(layer);
     page.classList.add('has-bg');
   });
+}
+
+/* ---------- 报告加载遮罩 ---------- */
+
+const reportLoader = document.getElementById('reportLoader');
+const reportLoaderBar = document.getElementById('reportLoaderBar');
+const reportLoaderPercent = document.getElementById('reportLoaderPercent');
+const reportLoaderText = document.getElementById('reportLoaderText');
+let reportLoaderDone = false;
+
+function setReportLoaderProgress(ratio, loaded, total) {
+  const value = Math.max(0, Math.min(1, ratio));
+  if (reportLoaderBar) reportLoaderBar.style.width = `${Math.round(value * 100)}%`;
+  if (reportLoaderPercent) reportLoaderPercent.textContent = `${Math.round(value * 100)}%`;
+  if (!reportLoaderText) return;
+  if (Number.isFinite(loaded) && Number.isFinite(total) && total > 0) {
+    const mb = value => (value / 1024 / 1024).toFixed(1);
+    reportLoaderText.textContent = `已加载 ${mb(Math.min(loaded, total))} / ${mb(total)} MB`;
+  } else {
+    reportLoaderText.textContent = '';
+  }
+}
+
+function showReportLoader() {
+  reportLoaderDone = false;
+  if (!reportLoader) return;
+  reportLoader.hidden = false;
+  setReportLoaderProgress(0);
+  requestAnimationFrame(() => reportLoader.classList.add('is-visible'));
+}
+
+function hideReportLoader() {
+  if (!reportLoader || reportLoaderDone) return Promise.resolve();
+  reportLoaderDone = true;
+  setReportLoaderProgress(1);
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      reportLoader.classList.remove('is-visible');
+      setTimeout(() => {
+        reportLoader.hidden = true;
+        resolve();
+      }, 320);
+    }, 160);
+  });
+}
+
+// 按字节全量预加载：读取响应流累计进度并写入 HTTP 缓存；失败/超时跳过并记录
+async function preloadAssets(assets, { onProgress, timeoutMs = 30000 } = {}) {
+  const list = Array.isArray(assets) ? assets : [];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let total = list.reduce((sum, item) => sum + (Number(item && item.bytes) || 0), 0);
+  let loaded = 0;
+  const failed = [];
+  const queue = list.slice();
+  const report = () => { if (onProgress) onProgress(total > 0 ? loaded / total : 0, loaded, total); };
+  const loadOne = async (item) => {
+    const url = item && item.url;
+    if (!url) return;
+    try {
+      const response = await fetch(url, { credentials: 'same-origin', signal: controller.signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!item.bytes) {
+        const length = Number(response.headers.get('content-length'));
+        if (Number.isFinite(length) && length > 0) {
+          total += length;
+          report();
+        }
+      }
+      if (!response.body || typeof response.body.getReader !== 'function') {
+        await response.arrayBuffer();
+        loaded += Number(item.bytes) || 0;
+        report();
+        return;
+      }
+      const reader = response.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          loaded += value.length;
+          report();
+        }
+      }
+    } catch {
+      failed.push(url);
+    }
+  };
+  const workers = Array.from({ length: 6 }, async () => {
+    while (queue.length > 0) {
+      const item = queue.shift();
+      await loadOne(item);
+    }
+  });
+  await Promise.all(workers);
+  clearTimeout(timer);
+  if (onProgress) onProgress(1, total, total);
+  return failed;
+}
+
+// 预加载失败的资源：进入报告后后台静默补一次（img/字体本身也会正常请求）
+function retryFailedAssets(urls) {
+  for (const url of (urls || []).slice(0, 20)) {
+    fetch(url, { credentials: 'same-origin' }).then(res => res.arrayBuffer()).catch(() => {});
+  }
+}
+
+// 登录成功/自动会话/预览统一入口：遮罩上显示字节进度，加载完再构建报告
+async function openReport(data) {
+  showReportLoader();
+  const failed = await preloadAssets(data && data.assets, {
+    onProgress: (ratio, loaded, total) => setReportLoaderProgress(ratio, loaded, total),
+  });
+  // 等遮罩完全淡出后再切报告，避免半透明遮罩叠在首屏背景上出现色偏
+  await hideReportLoader();
+  await enterReport(data);
+  if (failed.length > 0) retryFailedAssets(failed);
 }
 
 /* ---------- 主题与字体 ---------- */
@@ -1364,15 +1481,20 @@ function showLogin(message) {
   loginScreen.hidden = false;
   requestAnimationFrame(applyLoginScale);
   stopMusic();
+  if (reportLoader) {
+    reportLoader.hidden = true;
+    reportLoader.classList.remove('is-visible');
+  }
   loginBtn.disabled = false;
   loginBtn.textContent = '进入报告';
+  loginBtn.classList.remove('is-loading');
   if (message) showLoginError(message);
   else hideLoginError();
   playAnimations(loginScreen);
   if (swiper) swiper.slideTo(0, 0);
 }
 
-function enterReport(data) {
+async function enterReport(data) {
   if (swiper) {
     swiper.destroy(true, false);
     swiper = null;
@@ -1380,9 +1502,24 @@ function enterReport(data) {
   const pages = Array.isArray(data.pages) ? data.pages : [];
   buildSlides(pages, data);
   renderReport(data);
+  applyTheme(data.theme);
+  loadFonts(data.theme && data.theme.fonts);
+  applyBackgrounds(data.backgrounds);
+  setupMusic(data.music);
+  renderLayout(data.theme);
+
+  // 首屏背景已在隐藏的报告屏里创建并缓存，解码后再显示，避免露出页面占位渐变
+  const firstBg = document.querySelector('#reportSwiper .swiper-slide .page-bg-clear');
+  if (firstBg) {
+    try { await firstBg.decode(); } catch {}
+  }
+
   loginScreen.hidden = true;
   reportScreen.hidden = false;
   hideLoginError();
+  loginBtn.disabled = false;
+  loginBtn.textContent = '进入报告';
+  loginBtn.classList.remove('is-loading');
 
   const wrapper = document.querySelector('#reportSwiper .swiper-wrapper');
   const slides = wrapper.querySelectorAll('.swiper-slide');
@@ -1396,11 +1533,6 @@ function enterReport(data) {
     endingActions.hidden = true;
   }
 
-  applyTheme(data.theme);
-  loadFonts(data.theme && data.theme.fonts);
-  applyBackgrounds(data.backgrounds);
-  setupMusic(data.music);
-  renderLayout(data.theme);
   applyLayoutScale();
   requestAnimationFrame(applyLayoutScale);
 
@@ -1455,15 +1587,17 @@ loginForm.addEventListener('submit', async (event) => {
 
   loginBtn.disabled = true;
   loginBtn.textContent = '正在打开…';
+  loginBtn.classList.add('is-loading');
 
   try {
     await request('/api/login', { method: 'POST', body: { name, studentId } });
     const data = await request('/api/report');
-    enterReport(data);
+    await openReport(data);
   } catch (error) {
     showLoginError(error.message);
     loginBtn.disabled = false;
     loginBtn.textContent = '进入报告';
+    loginBtn.classList.remove('is-loading');
   }
 });
 
@@ -1502,7 +1636,7 @@ async function startPreview(params) {
     const themeId = params.get('themeId') || '';
     const query = themeId ? `?themeId=${encodeURIComponent(themeId)}` : '';
     const data = await request(`/api/admin/students/${encodeURIComponent(studentId)}/report${query}`);
-    enterReport(data);
+    await openReport(data);
   } catch (error) {
     showLogin(`无法打开预览：${error.message}`);
   }
@@ -1520,7 +1654,7 @@ async function startPreview(params) {
   playAnimations(loginScreen);
   try {
     const data = await request('/api/report');
-    enterReport(data);
+    await openReport(data);
   } catch (error) {
     if (error.status !== 401) {
       showLoginError('无法连接服务器，请刷新重试');
