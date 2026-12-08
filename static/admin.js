@@ -3713,6 +3713,35 @@ function applyLineBreaks(value) {
   return String(value == null ? '' : value).replace(LINE_BREAK_TOKEN, '\n');
 }
 
+const MESSAGE_RIGHT = /^\s*\{\{\s*right\s*\}\}/;
+
+function appendMessageBlocks(container, text) {
+  const source = String(text == null ? '' : text).replace(/\r\n?/g, '\n');
+  if (!/\{\{\s*right\s*\}\}/.test(source)) {
+    container.textContent = source;
+    return;
+  }
+  container.textContent = '';
+  let buffer = [];
+  const flush = () => {
+    if (buffer.length === 0) return;
+    container.append(document.createTextNode(buffer.join('\n')));
+    buffer = [];
+  };
+  for (const line of source.split('\n')) {
+    const matched = MESSAGE_RIGHT.exec(line);
+    if (!matched) { buffer.push(line); continue; }
+    flush();
+    const block = document.createElement('span');
+    block.className = 'message-right';
+    block.style.display = 'block';
+    block.style.textAlign = 'right';
+    block.textContent = line.slice(matched[0].length).replace(/^\s+/, '');
+    container.append(block);
+  }
+  flush();
+}
+
 function layoutSubstitute(text, sample) {
   const raw = String(text || '');
   if (/^\s*\{\{\s*name\s*\}\}\s*·\s*\{\{\s*department\s*\}\}\s*$/.test(raw)) {
@@ -4032,6 +4061,8 @@ function layoutEditorNode(element, sample) {
           node.append(tag);
         }
       }
+    } else if (String(element.text || '').includes('{{message}}')) {
+      appendMessageBlocks(node, layoutSubstitute(element.text, sample));
     } else {
       node.textContent = layoutSubstitute(element.text, sample);
     }

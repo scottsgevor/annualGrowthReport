@@ -50,6 +50,36 @@ function applyLineBreaks(value) {
   return String(value == null ? '' : value).replace(LINE_BREAK_TOKEN, '\n');
 }
 
+// 部长寄语的行级右对齐：行首 {{right}} 标记只影响该行，其余行保持原有对齐
+const MESSAGE_RIGHT = /^\s*\{\{\s*right\s*\}\}/;
+
+function appendMessageBlocks(container, text) {
+  const source = String(text == null ? '' : text).replace(/\r\n?/g, '\n');
+  if (!/\{\{\s*right\s*\}\}/.test(source)) {
+    container.textContent = source;
+    return;
+  }
+  container.textContent = '';
+  let buffer = [];
+  const flush = () => {
+    if (buffer.length === 0) return;
+    container.append(document.createTextNode(buffer.join('\n')));
+    buffer = [];
+  };
+  for (const line of source.split('\n')) {
+    const matched = MESSAGE_RIGHT.exec(line);
+    if (!matched) { buffer.push(line); continue; }
+    flush();
+    const block = document.createElement('span');
+    block.className = 'message-right';
+    block.style.display = 'block';
+    block.style.textAlign = 'right';
+    block.textContent = line.slice(matched[0].length).replace(/^\s+/, '');
+    container.append(block);
+  }
+  flush();
+}
+
 function spaceDigitChinese(value) {
   return String(value ?? '')
     .replace(/(\d)(?=[\u4e00-\u9fff])/g, '$1 ')
@@ -751,6 +781,10 @@ function renderReport(data) {
     const value = data[node.dataset.field];
     const empty = value === null || value === undefined || value === '';
     const text = empty ? FALLBACK[node.dataset.field] || '' : String(value);
+    if (node.dataset.field === 'message') {
+      appendMessageBlocks(node, applyLineBreaks(text));
+      return;
+    }
     node.textContent = node.dataset.field === 'activity1Name' || node.dataset.field === 'activity2Name'
       ? applyLineBreaks(text)
       : text;
@@ -1039,7 +1073,11 @@ function renderLayoutElement(element, theme, pageKey, data, isUnified = false) {
   } else {
     const value = substituteLayoutText(element.text, data);
     if (!value) return null;
-    node.textContent = value;
+    if (String(element.text || '').includes('{{message}}')) {
+      appendMessageBlocks(node, value);
+    } else {
+      node.textContent = value;
+    }
   }
 
   if (element.unit && !activityOnly) {
